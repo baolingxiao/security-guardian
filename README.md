@@ -30,7 +30,7 @@
 <td width="33%" valign="top">
 
 ### 🔍 真的会扫描
-不是一堆提示词。内置 Python AST 污点追踪、200+ 条检测规则、CycloneDX SBOM、上线门禁和 SARIF 输出。
+不是一堆提示词。内置 Python AST 污点追踪、300+ 条检测规则、CycloneDX SBOM、上线门禁和 SARIF 输出。
 
 </td>
 <td width="33%" valign="top">
@@ -159,12 +159,12 @@ python3 security-guardian/scripts/sg.py pre-release . --format md --out ./sg-rep
 |---|---|---|---|
 | 🧠 | **Skill 安全** | Prompt 注入、隐藏指令（零宽字符 / Unicode Tag / HTML 注释）、数据外传、凭据窃取、远程脚本执行、持久化、混淆、伪装成二进制的文本、符号链接逃逸、SHA-256 完整性基线 | "这个 Skill 读取 `~/.ssh` **并且** 有网络能力" → Critical |
 | 🔌 | **MCP / 插件 / Agent 配置** | 未固定版本的 `npx -y`、文件系统根目录权限、终端执行、自动批准、明文密钥、`bypassPermissions`、危险 hook、Docker socket | `"autoApprove": ["*"]` → High |
-| 💻 | **源代码 SAST** | SQL 注入、命令注入、SSTI、XSS、SSRF、路径穿越、开放重定向、反序列化、弱加密、JWT 不验签、Debug 模式、CORS | 追踪到 `request.args` → `cursor.execute(f"...")` |
-| 🧩 | **业务逻辑（重点）** | IDOR / 资源归属、管理员接口缺少后端校验、批量赋值、支付金额来自前端、Webhook 未验签、重复发货、Supabase RLS、Firebase Rules、RAG 跨租户、LLM 工具权限、AI 成本 | "`/api/orders/:id` 没有检查订单属于当前用户" |
-| 🔑 | **密钥泄露** | AWS / GitHub / OpenAI / Anthropic / Stripe / Supabase service_role / GitLab / SendGrid / 私钥 / 数据库 URL…，覆盖工作区、Git 历史、前端构建产物 | `NEXT_PUBLIC_..._SERVICE_ROLE_KEY` → Critical |
-| 📦 | **依赖与供应链** | 未固定版本、Typosquatting、非 registry 来源、危险安装脚本、`--extra-index-url`、GitHub Actions 未固定 SHA、`pull_request_target`、脚本注入，生成 SBOM | `expresss` 疑似拼写抢注 `express` |
-| 🌐 | **网站扫描（仅限授权）** | HTTPS/TLS、HSTS、CSP、Cookie 标志、CORS 反射、Debug 页面、Source Map、JS 包里的密钥、`/.env` `/.git` 暴露 | CORS 反射任意 Origin 且允许凭据 |
-| 🚢 | **部署配置** | Docker 特权 / socket、数据库端口暴露到公网、Nginx 目录列表 / 旧 TLS、K8s Pod 安全、敏感文件权限、日志审计缺失 | `5432:5432` 绑定到 `0.0.0.0` |
+| 💻 | **源代码 SAST** | SQL / NoSQL 注入、命令注入、SSTI（Python + JS 模板引擎）、XSS、SSRF（含存储的 webhook / 头像 URL）、路径穿越、开放重定向、反序列化、原型链污染、ReDoS、CSV 公式注入、邮件 HTML 注入、XXE、文件上传类型 / 大小、弱加密、JWT 不验签 / 弱密钥、Debug 模式、CORS | 追踪到 `request.args` → `cursor.execute(f"...")` |
+| 🧩 | **业务逻辑（重点）** | IDOR / 跨租户、管理员接口缺少后端校验、批量赋值、接口过度暴露、定时任务接口无密钥；支付金额 / 数量 / 价格 ID 来自前端、成功页开通权益、退款不回收、Webhook 未验签与重复发货、优惠券、竞态、邀请奖励；OTP / 重置密码 / 会话 / OAuth / CSRF / 默认管理员；Supabase RLS（含敏感列可被用户修改、user_metadata 当角色、Storage、SECURITY DEFINER 函数）、Firebase Rules；AI：直接 / 间接提示注入、输出当 HTML 或 SQL 执行、系统提示含密钥、模型与用量由前端决定、公开 AI 代理、高风险工具；限流、分页、发信 / 发短信滥用、GraphQL 深度 | "`/api/orders/:id` 没有检查订单属于当前用户" |
+| 🔑 | **密钥泄露** | AWS / GitHub / OpenAI / Anthropic / Stripe / Supabase service_role / GitLab / SendGrid / 私钥 / 数据库 URL…，覆盖工作区、Git 历史、前端构建产物；浏览器里直接带私密密钥调第三方 API；日志里的密码 / 令牌 | `NEXT_PUBLIC_..._SERVICE_ROLE_KEY` → Critical |
+| 📦 | **依赖与供应链** | 未固定版本、Typosquatting、AI 幻觉包名（离线 slopsquatting 检查：引用了未声明的包、package.json 里有但 lockfile 没有）、非 registry 来源、危险安装脚本、`--extra-index-url`、GitHub Actions 未固定 SHA、`pull_request_target`、脚本注入，生成 SBOM | `expresss` 疑似拼写抢注 `express` |
+| 🌐 | **网站扫描（仅限授权）** | HTTPS/TLS、HSTS、CSP、Cookie 标志、CORS 反射、Debug 页面、Source Map、JS 包里的密钥；`--level safe-probe`（只发 GET、不发攻击载荷、必须匹配内容特征）还检查 `/.env` `/.git`、备份 / 数据库导出、数据库管理面板、Swagger / OpenAPI 文档、/metrics / pprof 等调试端点、GraphQL 自省 | CORS 反射任意 Origin 且允许凭据 |
+| 🚢 | **部署配置** | Docker 特权 / socket、数据库端口暴露到公网、数据库管理面板容器、公开目录里的备份文件、生产 source map、S3 公开读写、Nginx 目录列表 / 旧 TLS、K8s Pod 安全、敏感文件权限、日志审计缺失 | `5432:5432` 绑定到 `0.0.0.0` |
 
 ---
 
@@ -408,6 +408,20 @@ flowchart LR
 
 **默认 INCOMPLETE：** 任何必要检查失败或缺失 · 扫描器报错 · 有文件因为大小 / 深度限制没扫到 · 没有新鲜的 CVE 数据库 · 网站扫描请求预算用完。
 
+### 🧑‍🔍 人工核查清单与攻击清单覆盖
+
+有些风险**读代码判断不了**：竞态条件是否真能利用、子域名接管、云控制台里的配置、管理员是否开了 MFA……`pre-release` / `full-audit` 报告里有单独一节「人工核查清单」，14 个项目（MANUAL-IDOR / RACE / ENTITLE / REFUND / FLOW / SESSION / MFA / RATE / ABUSE / UPLOAD / AI / CLOUD / SUBDOMAIN / DEPS）按项目里检测到的功能自动判断是否适用，每项写清楚为什么要人工查、怎么一步步手动验证。
+
+遵守 fail-closed：**适用但没人签核的项目会让门禁保持 INCOMPLETE（⚪ 检查未完成）**，门禁结果里明确写出“这些项没有自动检查”。你手动验证过之后再签核：
+
+```bash
+python3 scripts/sg.py decide ./my-app --item MANUAL-RACE --verified --reason "staging 用 20 个并发请求兑换同一张券，只成功 1 次"
+```
+
+签核需要至少 10 个字的说明，最长 90 天后过期，记录保存在 Guardian 自己的状态目录（不写进你的项目）。
+
+报告还附带一张「攻击清单覆盖」表：94 类常见攻击各自由哪些规则自动检查、哪些需要人工核查，以及本次扫描的结果。“自动规则未发现”只代表静态规则没命中，不代表一定没问题。
+
 > `PASS` 的意思是"在要求范围内的检查都跑完了，没有命中门禁规则"，**不是**"你的应用是安全的"。门禁不能替代专业的生产环境安全评估。
 
 ---
@@ -526,10 +540,10 @@ security-guardian/
 │   ├── scanners/            # skills · mcp · source_code · business_logic · secrets · dependencies · website · deployment
 │   ├── adapters/            # 可选：semgrep · bandit · gitleaks · osv · trivy · zap
 │   ├── reporters/           # md · json · html · sarif
-│   └── verification/        # gate · verify · selfaudit
-├── rules/                   # JSON 检测规则（可审查，线性正则）
+│   └── verification/        # gate · verify · selfaudit · plan · verdict · manual（人工核查清单）· coverage（攻击清单覆盖）
+├── rules/                   # JSON 检测规则（可审查，线性正则）；app_rules.json = 带上下文抑制的规则，attack_coverage.json = 攻击清单映射
 ├── config/policy.json
-├── tests/                   # 76 项测试，测试样本在运行时生成
+├── tests/                   # 238 项测试，测试样本在运行时生成
 └── examples/                # 真实生成的示例报告
 ```
 
@@ -565,7 +579,7 @@ security-guardian/
   "limits":  { "max_file_bytes": 2000000, "max_depth": 12, "scan_timeout_seconds": 900 },
   "sandbox": { "require_network_isolation": true, "allow_unisolated_tools": false },
   "website": { "authorized_targets": ["localhost", "127.0.0.1", "::1"],
-               "max_requests": 40, "requests_per_second": 2 },   // 硬上限 500 / 10
+               "max_requests": 120, "requests_per_second": 2 },   // 硬上限 500 / 10
   "gate":    { "block_on_severity_confirmed": ["Critical", "High"], "...": "..." }
 }
 ```
@@ -612,6 +626,8 @@ python3 path/to/sg.py scan-secrets . --changed-since HEAD --no-git-history --qui
 
 - **静态启发式有误报也有漏报。** 业务逻辑问题（IDOR、管理员校验、支付）标为 Suspected / Needs Review，需要用**两个测试账号**在测试环境里确认。
 - **JS/TS 检查是单行模式匹配**，没有跨文件数据流（安装 semgrep 可以增强）；Python 污点追踪只在单个函数内部。
+- **上下文规则只在同一个文件（或附近几行）里找鉴权、限流、校验。** 如果这些放在别处的中间件或网关里，仍可能出现“待核实”的线索，需要打开文件确认。
+- **竞态条件、子域名接管、云控制台配置、MFA 等静态无法判定**，只能列入「人工核查清单」，由人验证后签核。
 - **Prompt 注入检测可以被改写措辞绕过。** Skill 扫描通过 ≠ Skill 安全。
 - **MCP 工具描述不会在线获取**（因为 Guardian 从不启动 MCP Server），远程 MCP 的工具投毒无法覆盖。
 - **没有 osv-scanner 就没有已知 CVE 匹配**，门禁会是 INCOMPLETE。

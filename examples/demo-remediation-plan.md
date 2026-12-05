@@ -8,7 +8,7 @@
 
 - **方案 A：最小可上线方案**（12 项：F1–F12）：只处理 🔴 危险项（P0）。处理完后结论不再是“危险”，其余问题留待以后。
 - **方案 B：推荐方案（专业安全工程师的默认选择）**（45 项：F1–F45）：危险项 + 严重线索的核实与修复（P0 + P1）。覆盖登录、权限、支付等核心安全边界。
-- **方案 C：全面加固**（69 项：F1–F69）：全部处理，包括次要和可选项。
+- **方案 C：全面加固**（71 项：F1–F71）：全部处理，包括次要和可选项。
 
 告诉 AI 例如：`按方案 B 修` 或 `修 F1 F2 F5，F7 暂缓，F9 接受风险`。
 
@@ -539,7 +539,7 @@ _严重或高危，但证据还需要核实；或已确认的高危问题。 时
   4. 具体到本项：Remove verify=False.
 - **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
 
-## P2 · 计划修复（次要）（Track*）— 15 项
+## P2 · 计划修复（次要）（Track*）— 17 项
 
 _有前提条件或影响有限，但会积累成风险。 时间：纳入正常迭代，建议 30 天内。_
 
@@ -554,7 +554,19 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 具体到本项：Store processed event IDs with a unique constraint and skip duplicates.
 - 以后如何避免：在支付沙箱里篡改金额、伪造 Webhook，确认都被拒绝
 
-### F47 · No rate limiting found for /api/login  `[Medium/Suspected]`
+### F47 · Refund/cancel/dispute events not handled (entitlement not revoked)  `[Medium/Needs Review]`
+- 类别：支付逻辑 · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`6b1d5f`
+- 位置：web/api.js:15
+- 风险：用户付款 → 开通 → 申请退款或信用卡拒付后，权益仍然保留；订阅到期不续费也一直能用。
+- **怎么修：**
+  1. 金额只能由服务端根据商品/价格 ID 计算
+  2. Webhook 用 stripe.webhooks.constructEvent 等方式验签（使用原始请求体）
+  3. 按 event.id 去重，防止重复发货
+  4. 具体到本项：订阅 customer.subscription.deleted / updated、invoice.payment_failed、charge.refunded、charge.dispute.created，并据此回收权益；积分类商品退款时扣回。
+- **怎么确认修好了：** Stripe CLI: stripe trigger charge.refunded / customer.subscription.deleted，确认测试账号权益被回收。
+- 以后如何避免：在支付沙箱里篡改金额、伪造 Webhook，确认都被拒绝
+
+### F48 · No rate limiting found for /api/login  `[Medium/Suspected]`
 - 类别：登录与会话（JWT / Cookie / 重置密码 / 限流） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`aace86`
 - 位置：web/api.js:8
 - 风险：Credential stuffing, OTP brute force, email bombing.
@@ -565,7 +577,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 登录、注册、验证码接口加限流
   5. 具体到本项：Add per-IP and per-account rate limits (e.g. express-rate-limit, slowapi, Upstash Ratelimit).
 
-### F48 · Workflow token has write-all permissions  `[Medium/Confirmed]`
+### F49 · Workflow token has write-all permissions  `[Medium/Confirmed]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`744e4f`
 - 位置：.github/workflows/ci.yml
 - 风险：A compromised step can push code/releases.
@@ -576,7 +588,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Set minimal per-job permissions (contents: read).
 
-### F49 · Custom/extra package index  `[Medium/Needs Review]`
+### F50 · Custom/extra package index  `[Medium/Needs Review]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`2feecf`
 - 位置：requirements.txt:3
 - 风险：Dependency confusion.
@@ -587,7 +599,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Use a single index (--index-url) or a proxy with namespace rules.
 
-### F50 · Base image not pinned: node:latest  `[Medium/Confirmed]`
+### F51 · Base image not pinned: node:latest  `[Medium/Confirmed]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`56cfaf`
 - 位置：Dockerfile:1
 - 风险：Builds silently change; compromised tags propagate.
@@ -597,7 +609,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：Pin a version tag and digest (image:1.2.3@sha256:...).
 
-### F51 · No lockfile for package.json  `[Medium/Confirmed]`
+### F52 · No lockfile for package.json  `[Medium/Confirmed]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`f097d5`
 - 位置：package.json
 - 风险：Different (possibly malicious) versions in CI/prod.
@@ -608,7 +620,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Commit a lockfile; use `npm ci`.
 
-### F52 · lodash has an unbounded version range  `[Medium/Confirmed]`
+### F53 · lodash has an unbounded version range  `[Medium/Confirmed]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`7c8dc7`
 - 位置：package.json
 - 风险：Malicious/breaking releases pulled automatically.
@@ -619,7 +631,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Use an exact or caret range plus a lockfile.
 
-### F53 · Container runs as root (no USER)  `[Medium/Confirmed]`
+### F54 · Container runs as root (no USER)  `[Medium/Confirmed]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`169a1f`
 - 位置：Dockerfile
 - 风险：Container escape impact is maximised.
@@ -629,7 +641,19 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：Add `USER 10001` (non-root) after installing packages.
 
-### F54 · left-pad installed from non-registry source  `[Medium/Confirmed]`
+### F55 · Package 'express' is imported but not declared in package.json  `[Medium/Needs Review]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`1ca724`
+- 位置：web/api.js:1
+- 风险：下次有人按报错提示执行 npm install express 时，会装上注册表里叫这个名字的包；攻击者会抢注这些“AI 幻觉包名”（slopsquatting）并在安装脚本里放恶意代码。
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：先在 npmjs.com 确认该包确实是你要的那个（作者、下载量、发布时间、仓库地址），再显式加入 package.json 并提交 lockfile；如果是笔误或幻觉，改成正确的包名或删掉这行。
+- **怎么确认修好了：** 重新扫描：该包已在 package.json 与 lockfile 中声明，或 import 已删除；npm ci 能在干净环境里成功安装。
+
+### F56 · left-pad installed from non-registry source  `[Medium/Confirmed]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`f58e67`
 - 位置：package.json
 - 风险：Mutable code, bypasses registry security.
@@ -640,7 +664,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Publish/consume a registry version or pin to a commit SHA.
 
-### F55 · Directory listing enabled (autoindex on)  `[Medium/Confirmed]`
+### F57 · Directory listing enabled (autoindex on)  `[Medium/Confirmed]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`716d47`
 - 位置：nginx.conf
 - 风险：Exposes backups, .env, source.
@@ -650,7 +674,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：autoindex off.
 
-### F56 · Sensitive file readable by group/others  `[Medium/Confirmed]`
+### F58 · Sensitive file readable by group/others  `[Medium/Confirmed]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`13f232`
 - 位置：.env
 - 风险：Other local users/processes can read secrets.
@@ -660,7 +684,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：chmod 600
 
-### F57 · MCP server exposes command execution  `[Medium/Needs Review]`
+### F59 · MCP server exposes command execution  `[Medium/Needs Review]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`853648`
 - 位置：.mcp.json
 - 风险：Prompt injection from any content the agent reads can become shell commands.
@@ -672,7 +696,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
   4. 具体到本项：Keep only if needed; never combine with auto-approval.
 
-### F58 · MCP server runs an unpinned npm package  `[Medium/Confirmed]`
+### F60 · MCP server runs an unpinned npm package  `[Medium/Confirmed]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`81831f`
 - 位置：.mcp.json
 - 风险：A compromised or typosquatted release runs automatically with your agent's privileges (rug-pull risk).
@@ -684,7 +708,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
   4. 具体到本项：Pin an exact version (e.g. @modelcontextprotocol/server-filesystem@x.y.z) and review it.
 
-### F59 · MCP server runs an unpinned Python package  `[Medium/Confirmed]`
+### F61 · MCP server runs an unpinned Python package  `[Medium/Confirmed]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`003d5b`
 - 位置：.mcp.json
 - 风险：Supply-chain / rug-pull risk.
@@ -696,7 +720,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
   3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
   4. 具体到本项：Pin with pkg==x.y.z.
 
-### F60 · Open redirect  `[Medium/Suspected]`
+### F62 · Open redirect  `[Medium/Suspected]`
 - 类别：开放重定向 · 谁来做：AI 可改代码 · 预计工作量：S · 编号键：`e41fd4`
 - 位置：server/app.py:23
 - 风险：Phishing / OAuth token theft.
@@ -709,7 +733,7 @@ _有前提条件或影响有限，但会积累成风险。 时间：纳入正常
 
 _低风险、需人工判断或属于最佳实践建议。 时间：有空再做，或记录为已知风险。_
 
-### F61 · Password reset token without expiry  `[Low/Needs Review]`
+### F63 · Password reset token without expiry  `[Low/Needs Review]`
 - 类别：登录与会话（JWT / Cookie / 重置密码 / 限流） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`e00764`
 - 位置：server/app.py, web/api.js
 - 风险：Old leaked emails still allow takeover.
@@ -720,7 +744,7 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   4. 登录、注册、验证码接口加限流
   5. 具体到本项：Expire tokens within an hour and invalidate after use.
 
-### F62 · Authorization decision in frontend component  `[Low/Needs Review]`
+### F64 · Authorization decision in frontend component  `[Low/Needs Review]`
 - 类别：越权访问 / IDOR / 管理员接口 · 谁来做：AI 可改代码，需要你确认业务规则 · 预计工作量：M · 编号键：`91e1c9`
 - 位置：web/Comment.jsx:2
 - 风险：If the backend does not repeat the check, any user can call the API directly.
@@ -731,7 +755,7 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   4. 具体到本项：Make sure every corresponding API route checks the role on the server.
 - 以后如何避免：用两个测试账号互相访问对方资源，确认返回 403/404
 
-### F63 · DEBUG = True  `[Low/Needs Review]`
+### F65 · DEBUG = True  `[Low/Needs Review]`
 - 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`6d5f6a`
 - 位置：config.py:3
 - 风险：Django/Flask debug pages leak source, settings and secrets in production.
@@ -742,7 +766,7 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   4. 具体到本项：Read DEBUG from the environment and default to False.
 - **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
 
-### F64 · flask not pinned to an exact version  `[Low/Confirmed]`
+### F66 · flask not pinned to an exact version  `[Low/Confirmed]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`5ff565`
 - 位置：requirements.txt:1
 - 风险：Non-reproducible installs; new malicious versions installed automatically.
@@ -753,7 +777,7 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Pin with == and use hashes (pip-compile --generate-hashes / uv lock).
 
-### F65 · HTTPS server without HSTS header  `[Low/Confirmed]`
+### F67 · HTTPS server without HSTS header  `[Low/Confirmed]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`964dc9`
 - 位置：nginx.conf
 - 风险：SSL stripping.
@@ -763,15 +787,16 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
-### F66 · No logging/audit framework detected  `[Low/Needs Review]`
+### F68 · No logging/audit framework detected  `[Low/Needs Review]`
 - 类别：日志与审计 · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`b1e444`
 - 位置：-
 - 风险：Breaches go unnoticed; no forensics.
 - **怎么修：**
   1. 记录登录、权限拒绝、支付和管理员操作等安全事件到结构化日志
-  2. 具体到本项：Log auth events and admin actions with a structured logger; send to a retained store.
+  2. 日志里不要出现密码、token、完整请求体
+  3. 具体到本项：Log auth events and admin actions with a structured logger; send to a retained store.
 
-### F67 · server_tokens not disabled  `[Low/Confirmed]`
+### F69 · server_tokens not disabled  `[Low/Confirmed]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`e96bd5`
 - 位置：nginx.conf
 - 风险：Helps attackers target known CVEs.
@@ -781,7 +806,7 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：server_tokens off;
 
-### F68 · No rule blocking dotfiles (.git/.env)  `[Low/Suspected]`
+### F70 · No rule blocking dotfiles (.git/.env)  `[Low/Suspected]`
 - 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`249ea8`
 - 位置：nginx.conf
 - 风险：Source/secret exposure.
@@ -791,7 +816,7 @@ _低风险、需人工判断或属于最佳实践建议。 时间：有空再做
   3. 容器使用非 root 用户；镜像固定版本
   4. 具体到本项：location ~ /\.(?!well-known) { deny all; }
 
-### F69 · MCP server connects to an unrecognised host  `[Low/Needs Review]`
+### F71 · MCP server connects to an unrecognised host  `[Low/Needs Review]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`88bb25`
 - 位置：.mcp.json
 - 风险：Your agent sends prompts/tool data to this server.

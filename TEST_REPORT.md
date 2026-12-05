@@ -76,6 +76,14 @@ Command: `SECURITY_GUARDIAN_STATE=/tmp/x python3 -B -m pytest -v -p no:cacheprov
 
 Coverage by category: unit (redaction, policy, gate, scope reader), integration (CLI end-to-end, all report formats, verify), security / sandbox / permission-boundary (scope escape, symlinks, credential dirs, network blocking, env isolation, shell injection, timeout, network namespace, fail-closed isolation, git filter / gpg.program / planted-binary code execution, planted Python modules, suppression tampering, report injection, quote breakout), false-positive (benign skill, clean app), regression (every independent-review finding has a test in `tests/test_review_regressions.py` or the boundary tests).
 
+## 1c. Attack-checklist coverage work (branch `feature/attack-checklist-coverage`, 2026-12-04)
+
+- **Test suite:** 238 passed, 0 failed (`python3 -B -m pytest -p no:cacheprovider tests`, ~55 s). Every rule in `rules/app_rules.json` (66) has one "should report" and one "should not report" sample in `tests/attack_cases.py`, enforced by `tests/test_attack_rules.py`; statement-level rules (BL-RLS-003, BL-STORAGE-001/002, BL-RPC-001, BL-FIREBASE-004, PY-SSTI-001 extension, DEP-SLOP-001, DEPLOY-BACKUP-001) are in the same harness or in `test_supply_chain_slop.py`; website safe-probes in `test_website_probes.py` (positive server + an SPA catch-all server that must stay silent); manual checklist and sign-off in `test_manual_checklist.py`; coverage table in `test_attack_coverage.py`.
+- **New rule ids:** 78 (66 contextual rules + 12 statement-level / website / dependency checks); PY-SSTI-001 and WEB-DEBUG-001 extended. None is ever `Confirmed` by a heuristic; website probes are `Confirmed` only when a content signature matches.
+- **False-positive run on library code** (not apps, so only a rough signal): 608 Python files (pip, oauthlib, PyJWT, httplib2, launchpadlib, lazr) and 7,914 JS files (Mermaid, D3, KaTeX, DOMPurify, Puppeteer, …). After tuning, the new rules produce 2 hits, both inside oauthlib's own OAuth implementation (AUTH-OAUTH-001/003 on its docstring / default arguments). Tuning done during the run: skip comments, generated bundles (dist/, build/, out/, *.min.js, hashed chunks) and lines > 1500 chars; tightened BL-UPLOAD-003, PY-UPLOAD-002, AUTH-ENUM-001, BL-REFERRAL-001, PY-SSRF-002 and DEP-SLOP-001 (type-only imports, @types).
+- **Vulnerable demo app** (`examples/demo-pre-release-report.*`): BLOCKED / 🔴, 81 open findings. New rules that fire there are true positives (DEP-SLOP-001: `express` is used but only `expresss` is declared; BL-PAY-008: webhook handles only checkout.session.completed). The report now shows 12 pending manual items and the coverage table.
+- **Self-audit:** PASS, 0 findings (99-file manifest verified, AST invariants completed).
+
 ## 1b. Plain-language verdict: four sample cases (actual runs)
 
 | Sample | Mode | Verdict | Exit |

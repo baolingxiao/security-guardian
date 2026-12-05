@@ -6,12 +6,13 @@
 
 _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与供应链、部署配置、MCP / Agent 配置（共 16 个文件）_
 
-> ⚪ **检查未完成**：已知漏洞（CVE）检查没有完成：本机未安装 osv-scanner 或其离线漏洞库已过期。结论可能不完整。
+> ⚪ **检查未完成**：已知漏洞（CVE）检查没有完成：本机未安装 osv-scanner 或其离线漏洞库已过期；人工核查清单中有项目尚未签核（这些项静态分析无法判定，没有自动检查）。结论可能不完整。
 
 **如何完成检查：**
 - 安装 osv-scanner（例如 brew install osv-scanner），联网运行一次 osv-scanner --offline --download-offline-databases . 下载离线漏洞库，然后重新扫描
+- 按报告「人工核查清单」逐项手动验证，确认后运行 decide <目录> --item MANUAL-xxx --verified --reason "做了什么、结果如何" 签核
 
-### 最重要的行动（共 60 个根因，这里列出前 3 个）
+### 最重要的行动（共 62 个根因，这里列出前 3 个）
 
 1. 🔴 **Agent 关闭了所有确认提示**（立即处理）
    - 位置：`.claude/settings.json`
@@ -32,7 +33,7 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 <details><summary>详细扫描结果（原始结果，供追溯）</summary>
 
 - **审计目标 Target:** `my-vibe-app`
-- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T02:35:07Z → 2026-12-05T02:35:07Z
+- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T04:51:24Z → 2026-12-05T04:51:24Z
 - **工具 Tool:** security-guardian 0.1.0
 - **检测引擎 Engines:** built-in rules only (no optional engines installed)
 
@@ -46,11 +47,11 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 |---|---|
 | Critical | 21 |
 | High | 31 |
-| Medium | 15 |
+| Medium | 17 |
 | Low | 11 |
 | Informational | 0 |
 
-验证状态 Status: 已确认 Confirmed: 42, 高置信度疑似 Suspected: 28, 需人工确认 Needs Review: 8
+验证状态 Status: 已确认 Confirmed: 42, 高置信度疑似 Suspected: 28, 需人工确认 Needs Review: 10
 
 **阻止上线的原因 Blocking reasons:**
 
@@ -78,6 +79,7 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 **未完成的必要检查 Incomplete required checks:**
 
 - check 'cve-database' failed: osv-scanner not installed: known-CVE matching NOT performed. Install osv-scanner and run \`osv-scanner --offline --download-offline-databases
+- 12 manual verification item(s) NOT automatically checked and not signed off (fail-closed, see 人工核查清单): MANUAL-IDOR, MANUAL-RACE, MANUAL-ENTITLE, MANUAL-REFUND, MANUAL-FLOW, MANUAL-SESSION, MANUAL-MFA, MANUAL-RATE, MANUAL-ABUSE, MANUAL-CLOUD, MANUAL-SUBDOMAIN, MANUAL-DEPS
 
 > 没有发现漏洞 ≠ 绝对安全。本报告只覆盖下方列出的已执行检查；静态启发式结果需要结合运行时测试确认。
 > No findings does not mean secure. Only the checks listed below were performed.
@@ -720,6 +722,16 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 - **影响 Impact:** Double shipping / double credits.
 - **修复 Fix:** Store processed event IDs with a unique constraint and skip duplicates.
 
+### [Medium] Package 'express' is imported but not declared in package.json
+- **规则 Rule:** `DEP-SLOP-001`  ·  **状态 Status:** Needs Review (需人工确认)  ·  **置信度 Confidence:** medium
+- **位置 Location:** `web/api.js:1`
+- **证据 Evidence:** `const express = require('express'); const app = express();`
+- **标准 Refs:** CWE-1357 A03:2025
+- **原因 Cause:** 代码里 import / require 了这个包，但任何 package.json 里都没有声明它。AI 生成的代码常会引用并不存在、或名字记错的包。
+- **影响 Impact:** 下次有人按报错提示执行 npm install express 时，会装上注册表里叫这个名字的包；攻击者会抢注这些“AI 幻觉包名”（slopsquatting）并在安装脚本里放恶意代码。
+- **修复 Fix:** 先在 npmjs.com 确认该包确实是你要的那个（作者、下载量、发布时间、仓库地址），再显式加入 package.json 并提交 lockfile；如果是笔误或幻觉，改成正确的包名或删掉这行。
+- **验证 Verify:** 重新扫描：该包已在 package.json 与 lockfile 中声明，或 import 已删除；npm ci 能在干净环境里成功安装。
+
 ### [Medium] No rate limiting found for /api/login
 - **规则 Rule:** `BL-RATE-001`  ·  **状态 Status:** Suspected (高置信度疑似)  ·  **置信度 Confidence:** low
 - **位置 Location:** `web/api.js:8`
@@ -728,6 +740,16 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 - **原因 Cause:** No limiter/throttle reference in this file.
 - **影响 Impact:** Credential stuffing, OTP brute force, email bombing.
 - **修复 Fix:** Add per-IP and per-account rate limits (e.g. express-rate-limit, slowapi, Upstash Ratelimit).
+
+### [Medium] Refund/cancel/dispute events not handled (entitlement not revoked)
+- **规则 Rule:** `BL-PAY-008`  ·  **状态 Status:** Needs Review (需人工确认)  ·  **置信度 Confidence:** low
+- **位置 Location:** `web/api.js:15`
+- **证据 Evidence:** `if (event.type === 'checkout.session.completed') { await fulfil(event.data.object) }`
+- **标准 Refs:** CWE-840 A06:2025
+- **原因 Cause:** Webhook 只处理“支付成功”事件，没看到对退款、争议（拒付）、订阅取消 / 续费失败的处理。
+- **影响 Impact:** 用户付款 → 开通 → 申请退款或信用卡拒付后，权益仍然保留；订阅到期不续费也一直能用。
+- **修复 Fix:** 订阅 customer.subscription.deleted / updated、invoice.payment\_failed、charge.refunded、charge.dispute.created，并据此回收权益；积分类商品退款时扣回。
+- **验证 Verify:** Stripe CLI: stripe trigger charge.refunded / customer.subscription.deleted，确认测试账号权益被回收。
 
 ### [Low] No logging/audit framework detected
 - **规则 Rule:** `DEPLOY-LOG-001`  ·  **状态 Status:** Needs Review (需人工确认)  ·  **置信度 Confidence:** medium
@@ -829,6 +851,241 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 - **影响 Impact:** Old leaked emails still allow takeover.
 - **修复 Fix:** Expire tokens within an hour and invalidate after use.
 
+## 人工核查清单 / Manual verification checklist
+
+> 以下项目**没有自动检查**（静态分析无法判定）。按 fail-closed 原则，未签核的适用项会让门禁保持“检查未完成”，不会算作通过。当前待核查 12 项。
+
+> 签核方式：确认手动验证通过后运行 sg.py decide <目录> --item MANUAL-XXX --verified --reason "做了什么、结果如何" [--expires YYYY-MM-DD]（最长 90 天，到期需重新核查）。
+
+### ⚪ 待核查 MANUAL-IDOR：越权访问（IDOR / 跨租户）实测
+
+- **为什么要人工查：** 静态分析只能看到“附近有没有归属检查”，无法确认每个接口在真实数据下都只返回自己的数据。
+- **怎么手动验证：**
+  1. 准备两个测试账号 A、B（多租户应用再准备两个组织）。
+  2. 用 A 登录，记录 A 的订单 / 文件 / 项目等资源 id。
+  3. 用 B 的会话逐一请求 A 的资源（GET / PUT / DELETE），以及把请求体里的 user_id、org_id 换成 A 的。
+  4. 全部应返回 403 / 404，且数据库中 A 的数据没有变化。
+- **相关自动规则：** BL-IDOR-001, BL-TENANT-001, BL-ADMIN-001
+- **标准：** A01:2025
+
+### ⚪ 待核查 MANUAL-RACE：竞态条件（并发重复兑换 / 扣款 / 超卖）
+
+- **为什么要人工查：** 是否真的存在竞态取决于数据库隔离级别、锁和运行时并发，静态分析无法证明。
+- **怎么手动验证：**
+  1. 在测试环境找出“检查后再修改”的操作：兑换优惠券、扣余额、领取奖励、下单扣库存、提现。
+  2. 用并发脚本（如 20 个并发请求，Burp Repeater 的 group send 或 xargs -P 20 curl）同时提交同一操作。
+  3. 结果应与串行执行一致：券只被用一次、余额不为负、库存不超卖、奖励只发一次。
+- **相关自动规则：** BL-RACE-001, BL-COUPON-001, BL-PAY-003
+- **标准：** A06:2025
+
+### ⚪ 待核查 MANUAL-ENTITLE：付费权益只在服务端判定
+
+- **为什么要人工查：** 付费墙是否只在前端隐藏按钮、接口是否也校验套餐，需要实际调用确认。
+- **怎么手动验证：**
+  1. 用免费账号直接调用付费功能的 API（不经过界面）。
+  2. 篡改请求里的 plan / priceId / amount / quantity，用 Stripe 测试卡支付。
+  3. 未付费调用应被拒绝；实际扣款金额与套餐应只由服务端决定。
+- **相关自动规则：** BL-PAY-001, BL-PAY-006, BL-PAY-007, BL-CLIENTAUTHZ-001
+- **标准：** A06:2025
+
+### ⚪ 待核查 MANUAL-REFUND：退款 / 拒付 / 取消订阅后回收权益
+
+- **为什么要人工查：** 权益回收依赖支付平台事件与后台配置，代码里看不全。
+- **怎么手动验证：**
+  1. 测试模式下完成一次购买 / 订阅。
+  2. 用 Stripe CLI 触发 charge.refunded、charge.dispute.created、customer.subscription.deleted。
+  3. 确认会员 / 积分 / 下载权限被收回，并有记录。
+- **相关自动规则：** BL-PAY-008
+- **标准：** A06:2025
+
+### ⚪ 待核查 MANUAL-FLOW：注册 / 登录 / 找回密码完整流程
+
+- **为什么要人工查：** 令牌是否一次性、是否过期、链接域名是否固定、错误次数是否限制，要走一遍真实流程才能确认。
+- **怎么手动验证：**
+  1. 找回密码：同一链接用两次（第二次应失败）；等待超过有效期后使用（应失败）。
+  2. 用 curl -H 'Host: evil.test' 触发找回密码，邮件里的链接仍应是正式域名。
+  3. 验证码连续输错 6 次后，正确的码也应失效。
+  4. 未验证邮箱的账号不能使用需要验证的功能。
+- **相关自动规则：** AUTH-RESET-001, AUTH-RESET-003, AUTH-RESET-004, AUTH-OTP-002
+- **标准：** A07:2025
+
+### ⚪ 待核查 MANUAL-SESSION：会话与 Cookie（生产环境）
+
+- **为什么要人工查：** 生产环境的 Cookie 属性、会话有效期、改密后其他设备是否下线，取决于部署配置。
+- **怎么手动验证：**
+  1. 在生产域名登录，开发者工具查看会话 Cookie：应有 HttpOnly、Secure、SameSite=Lax/Strict。
+  2. 登出后用之前复制的 Cookie / token 请求接口，应返回 401。
+  3. 修改密码后，另一台设备上的会话应失效。
+- **相关自动规则：** AUTH-SESSION-001, AUTH-SESSION-002, AUTH-TOKEN-001, JS-COOKIE-001
+- **标准：** A07:2025
+
+### ⚪ 待核查 MANUAL-MFA：管理员与运维账号的多因素认证
+
+- **为什么要人工查：** MFA 配置在身份平台和各云控制台里，不在代码中。
+- **怎么手动验证：**
+  1. 应用后台的管理员账号已开启 MFA（TOTP / Passkey）。
+  2. GitHub、域名注册商、DNS、Vercel / 云厂商、Supabase / Firebase、Stripe、邮件服务的所有者账号都已开启 MFA。
+  3. 离职或不用的账号已移除。
+- **标准：** A07:2025
+
+### ⚪ 待核查 MANUAL-RATE：限流在生产环境真实生效
+
+- **为什么要人工查：** 限流可能放在网关 / WAF / 平台配置里（代码看不到），也可能因为多实例、代理 IP 识别错误而失效。
+- **怎么手动验证：**
+  1. 对登录、发验证码、发邮件、AI 接口各连续请求 30 次。
+  2. 应在阈值后返回 429；换一个 X-Forwarded-For 头不应绕过限流。
+  3. 在短信 / 邮件 / AI 供应商后台设置每日或每月消费上限。
+- **相关自动规则：** BL-RATE-001, BL-EMAIL-001, BL-SMS-001, BL-AI-010
+- **标准：** A06:2025
+
+### ⚪ 待核查 MANUAL-ABUSE：批量注册 / 薅羊毛 / 刷奖励
+
+- **为什么要人工查：** 防刷策略（风控、人机验证、一次性邮箱拦截）多在第三方服务或运营规则里。
+- **怎么手动验证：**
+  1. 用一次性邮箱和脚本批量注册 5 个账号，观察是否能领取新人奖励 / 邀请奖励。
+  2. 确认关键奖励需要邮箱或手机验证、首单等条件，并有每人上限。
+- **相关自动规则：** BL-REFERRAL-001, BL-COUPON-001
+- **标准：** A06:2025
+
+### — 不适用 MANUAL-UPLOAD：文件上传实测
+
+_未发现相关功能。_
+
+### — 不适用 MANUAL-AI：AI 功能红队测试（提示注入 / 工具滥用 / 数据泄露）
+
+_未发现相关功能。_
+
+### ⚪ 待核查 MANUAL-CLOUD：云控制台中的安全配置
+
+- **为什么要人工查：** Guardian 不持有云凭证，看不到控制台里的设置（代码里的迁移文件也可能和线上不一致）。
+- **怎么手动验证：**
+  1. Supabase：Database → Advisors 中 Security Advisor 无错误；所有 public 表已开启 RLS；Storage 桶的公开设置符合预期。
+  2. Firebase：线上 Firestore / Storage 规则与仓库一致，未处于测试模式。
+  3. 对象存储：账号级 Block Public Access 开启，私密桶不可匿名访问。
+  4. Vercel / Netlify / 云厂商：生产环境变量只含生产密钥，预览环境不能访问生产数据库；Stripe 等后台已设置 webhook 签名密钥。
+- **相关自动规则：** BL-RLS-001, BL-STORAGE-001, DEPLOY-S3-001, DEPLOY-S3-002
+- **标准：** A02:2025
+
+### ⚪ 待核查 MANUAL-SUBDOMAIN：子域名接管与 DNS 记录
+
+- **为什么要人工查：** 悬空的 DNS 记录（指向已删除的 Vercel / Netlify / S3 / Heroku 资源）需要查询 DNS 与平台账号，静态无法判断。
+- **怎么手动验证：**
+  1. 导出域名的所有 DNS 记录（CNAME / A / ALIAS）。
+  2. 逐个确认指向的平台资源仍然存在且属于你（访问时不应出现平台的“未找到 / 未配置”页面）。
+  3. 删除不再使用的记录；邮件相关记录（SPF、DKIM、DMARC）已配置。
+- **标准：** A02:2025
+
+### ⚪ 待核查 MANUAL-DEPS：陌生依赖与 AI 推荐包的真实性
+
+- **为什么要人工查：** 离线无法确认一个包名在注册表上是否真实、是否被抢注；已知漏洞库需要 osv-scanner 的最新数据。
+- **怎么手动验证：**
+  1. 对不熟悉的依赖逐个在 npmjs.com / pypi.org 核对：作者、下载量、首次发布时间、源码仓库是否一致。
+  2. 安装 osv-scanner 后重新运行 pre-release，或执行 npm audit / pip-audit。
+  3. CI 使用 npm ci / pip install --require-hashes，确保与 lockfile 一致。
+- **相关自动规则：** DEP-SLOP-001, DEP-TYPO-001, DEP-LOCK-001
+- **标准：** A03:2025
+
+## 攻击清单覆盖 / Attack checklist coverage
+
+> “自动规则未发现”只表示列出的静态规则没有命中，不代表一定没有这个问题。“仅人工核查”的项目没有自动检查。
+
+| 分类 | 攻击 | 检查方式 | 规则 / 人工项 | 本次结果 |
+|---|---|---|---|---|
+| 登录、会话与账号 | 暴力破解 / 撞库（登录无限流） | 自动线索 + 人工核查 | BL-RATE-001 · MANUAL-RATE | 发现 1 项 |
+| 登录、会话与账号 | OTP / 验证码可预测 | 自动规则 | AUTH-OTP-001 | 自动规则未发现 |
+| 登录、会话与账号 | OTP 无错误次数限制 | 自动线索 + 人工核查 | AUTH-OTP-002 · MANUAL-FLOW | 自动规则未发现；待人工核查 |
+| 登录、会话与账号 | OTP 不过期 / 响应中返回验证码 | 自动规则 | AUTH-OTP-003, AUTH-OTP-004 | 自动规则未发现 |
+| 登录、会话与账号 | 账号枚举 | 自动规则 | AUTH-ENUM-001 | 自动规则未发现 |
+| 登录、会话与账号 | 重置令牌弱随机 / 不过期 / 可复用 | 自动线索 + 人工核查 | AUTH-RESET-001, AUTH-RESET-002, AUTH-RESET-004 · MANUAL-FLOW | 发现 4 项 |
+| 登录、会话与账号 | 重置链接 Host 头投毒 | 自动规则 | AUTH-RESET-003 | 自动规则未发现 |
+| 登录、会话与账号 | 改邮箱 / 改密码不需再次验证 | 自动规则 | AUTH-REAUTH-001 | 自动规则未发现 |
+| 登录、会话与账号 | 会话固定 / 登出不失效 | 自动线索 + 人工核查 | AUTH-SESSION-001, AUTH-SESSION-002 · MANUAL-SESSION | 自动规则未发现；待人工核查 |
+| 登录、会话与账号 | JWT 不验签 / alg none / 弱密钥 | 自动规则 | AUTH-JWT-001, AUTH-JWT-002, AUTH-JWT-003, AUTH-JWT-004, AUTH-JWT-005 | 发现 1 项 |
+| 登录、会话与账号 | 令牌存 localStorage | 自动规则 | AUTH-TOKEN-001 | 自动规则未发现 |
+| 登录、会话与账号 | Cookie 缺 HttpOnly / Secure / SameSite | 自动规则 | JS-COOKIE-001, CFG-COOKIE-001, WEB-COOKIE-001 | 自动规则未发现 |
+| 登录、会话与账号 | OAuth 缺 state / PKCE、implicit flow | 自动规则 | AUTH-OAUTH-001, AUTH-OAUTH-002, AUTH-OAUTH-003 | 自动规则未发现 |
+| 登录、会话与账号 | CSRF | 自动规则 | AUTH-CSRF-001, CSRF-001 | 自动规则未发现 |
+| 登录、会话与账号 | 默认管理员账号 / 弱口令种子 | 自动规则 | AUTH-SEED-001 | 自动规则未发现 |
+| 登录、会话与账号 | 管理员未开 MFA | 仅人工核查 | MANUAL-MFA | 待人工核查 |
+| 权限与多租户 | IDOR（改 id 看别人数据） | 自动线索 + 人工核查 | BL-IDOR-001, BL-IDOR-002 · MANUAL-IDOR | 发现 1 项 |
+| 权限与多租户 | 跨租户越权 | 自动线索 + 人工核查 | BL-TENANT-001 · MANUAL-IDOR | 自动规则未发现；待人工核查 |
+| 权限与多租户 | 管理员接口只在前端隐藏 | 自动规则 | BL-ADMIN-001, BL-CLIENTAUTHZ-001, AUTH-ROUTE-001, AUTH-ROUTE-002 | 发现 2 项 |
+| 权限与多租户 | 批量赋值改 role / balance | 自动规则 | BL-MASS-001, BL-MASS-002 | 发现 1 项 |
+| 权限与多租户 | 接口返回整条用户记录（过度暴露） | 自动规则 | BL-EXPOSE-001 | 自动规则未发现 |
+| 权限与多租户 | 定时任务 / 内部接口无密钥 | 自动规则 | BL-CRON-001 | 自动规则未发现 |
+| 权限与多租户 | Supabase 未开 RLS / 策略为 true | 自动规则 | BL-RLS-001, BL-RLS-002 · MANUAL-CLOUD | 发现 2 项 |
+| 权限与多租户 | Supabase 用户可改自己的敏感列 | 自动规则 | BL-RLS-003 | 自动规则未发现 |
+| 权限与多租户 | Supabase user_metadata 当角色 | 自动规则 | BL-MASS-002 | 自动规则未发现 |
+| 权限与多租户 | Supabase service_role 在前端 | 自动规则 | BL-SUPA-001 | 发现 1 项 |
+| 权限与多租户 | SECURITY DEFINER 函数 / RPC 无鉴权 | 自动规则 | BL-RPC-001, BL-DB-001, BL-DB-002 | 自动规则未发现 |
+| 权限与多租户 | Storage 公开桶 / 无归属检查 | 自动规则 | BL-STORAGE-001, BL-STORAGE-002 · MANUAL-CLOUD | 自动规则未发现；待人工核查 |
+| 权限与多租户 | Firebase 规则公开 / 只查登录 / 可改角色 | 自动规则 | BL-FIREBASE-001, BL-FIREBASE-002, BL-FIREBASE-003, BL-FIREBASE-004 · MANUAL-CLOUD | 发现 2 项 |
+| 业务逻辑与支付 | 金额由前端决定 | 自动规则 | BL-PAY-001 · MANUAL-ENTITLE | 发现 1 项 |
+| 业务逻辑与支付 | 数量为负数 / 小数 / 超大 | 自动规则 | BL-PAY-005 | 自动规则未发现 |
+| 业务逻辑与支付 | 价格 ID / 套餐 / 币种由前端决定 | 自动规则 | BL-PAY-006 · MANUAL-ENTITLE | 自动规则未发现；待人工核查 |
+| 业务逻辑与支付 | Webhook 不验签 | 自动规则 | BL-PAY-002 | 发现 1 项 |
+| 业务逻辑与支付 | Webhook 不幂等（重复发货） | 自动规则 | BL-PAY-003 | 发现 1 项 |
+| 业务逻辑与支付 | 订单状态由前端设置 | 自动规则 | BL-PAY-004 | 自动规则未发现 |
+| 业务逻辑与支付 | 跳转成功页就开通权益 | 自动规则 | BL-PAY-007 · MANUAL-ENTITLE | 自动规则未发现；待人工核查 |
+| 业务逻辑与支付 | 退款 / 拒付 / 取消后不回收 | 自动线索 + 人工核查 | BL-PAY-008 · MANUAL-REFUND | 发现 1 项 |
+| 业务逻辑与支付 | 优惠券无限次使用 | 自动线索 + 人工核查 | BL-COUPON-001 · MANUAL-RACE | 自动规则未发现；待人工核查 |
+| 业务逻辑与支付 | 竞态条件（并发重复兑换 / 超卖） | 自动线索 + 人工核查 | BL-RACE-001 · MANUAL-RACE | 自动规则未发现；待人工核查 |
+| 业务逻辑与支付 | 邀请奖励自刷 | 自动线索 + 人工核查 | BL-REFERRAL-001 · MANUAL-ABUSE | 自动规则未发现；待人工核查 |
+| 注入 | SQL 注入 | 自动规则 | PY-SQLI-001, PY-SQLI-002, JS-SQLI-001 | 发现 2 项 |
+| 注入 | NoSQL 注入 | 自动规则 | JS-NOSQL-001, PY-NOSQL-001 | 自动规则未发现 |
+| 注入 | 命令注入 / eval | 自动规则 | PY-CMDI-001, PY-CMD-002, PY-CMD-003, JS-CMDI-001, PY-EVAL-001, JS-EVAL-001 | 发现 1 项 |
+| 注入 | 模板注入 SSTI | 自动规则 | PY-SSTI-001, JS-SSTI-001 | 发现 1 项 |
+| 注入 | XSS | 自动规则 | JS-XSS-001, JS-XSS-002, PY-XSS-001 | 发现 1 项 |
+| 注入 | 原型链污染 | 自动规则 | JS-PROTO-001 | 自动规则未发现 |
+| 注入 | ReDoS | 自动规则 | JS-REDOS-001, PY-REDOS-001 | 自动规则未发现 |
+| 注入 | CSV 公式注入 | 自动规则 | JS-CSV-001, PY-CSV-001 | 自动规则未发现 |
+| 注入 | 邮件 HTML 注入 | 自动规则 | JS-EMAIL-001, PY-EMAIL-001 | 自动规则未发现 |
+| 注入 | XXE | 自动规则 | JS-XXE-001, PY-XXE-001 | 自动规则未发现 |
+| 注入 | SSRF（含存储的 webhook / 头像 URL） | 自动规则 | PY-SSRF-001, JS-SSRF-001, JS-SSRF-002, PY-SSRF-002 | 发现 1 项 |
+| 注入 | 路径穿越 | 自动规则 | PY-PATH-001, JS-PATH-001 | 发现 1 项 |
+| 注入 | 开放重定向 | 自动规则 | PY-REDIRECT-001, JS-REDIRECT-001 | 发现 1 项 |
+| 注入 | 不安全反序列化 | 自动规则 | PY-DESER-001, PY-DESER-002, JS-DESER-001 | 发现 2 项 |
+| 注入 | 文件上传（类型 / 大小 / SVG / HTML） | 自动线索 + 人工核查 | PY-UPLOAD-001, PY-UPLOAD-002, JS-UPLOAD-001, JS-UPLOAD-002, BL-UPLOAD-003 · MANUAL-UPLOAD | 自动规则未发现 |
+| AI / LLM | 直接提示注入 | 自动线索 + 人工核查 | BL-AI-001 · MANUAL-AI | 自动规则未发现 |
+| AI / LLM | 间接提示注入（网页 / 邮件 / 文档） | 自动线索 + 人工核查 | BL-AI-005 · MANUAL-AI | 自动规则未发现 |
+| AI / LLM | 模型输出当 HTML 渲染 | 自动规则 | BL-AI-006 | 自动规则未发现 |
+| AI / LLM | 模型输出进 SQL / shell / eval | 自动规则 | BL-AI-007 | 自动规则未发现 |
+| AI / LLM | 系统提示含密钥 | 自动规则 | BL-AI-008 | 自动规则未发现 |
+| AI / LLM | 工具权限过大 / 退款删除无确认 | 自动线索 + 人工核查 | BL-AI-002, BL-AI-011 · MANUAL-AI | 自动规则未发现 |
+| AI / LLM | RAG 不按用户 / 租户过滤 | 自动线索 + 人工核查 | BL-AI-004 · MANUAL-AI | 自动规则未发现 |
+| AI / LLM | 成本攻击（模型 / max_tokens 由前端定、公开代理） | 自动规则 | BL-AI-003, BL-AI-009, BL-AI-010 · MANUAL-RATE | 自动规则未发现；待人工核查 |
+| 密钥与配置 | 密钥写在代码 / 前端 / 打包产物 | 自动规则 | SECRET-*, SECRET-CLIENT-001, SECRET-CLIENT-002 | 发现 9 项 |
+| 密钥与配置 | Git 历史中的密钥 | 自动规则 | SECRET-* | 发现 9 项 |
+| 密钥与配置 | .env 未忽略 / 部署进网站 | 自动规则 | SECRET-ENVFILE-001, WEB-EXPOSE-001, DEPLOY-BACKUP-001 | 发现 1 项 |
+| 密钥与配置 | 日志里有密码 / token | 自动规则 | SECRET-LOG-001 | 自动规则未发现 |
+| 密钥与配置 | 生产开 Debug / 错误堆栈 | 自动规则 | CFG-DEBUG-001, CFG-DEBUG-002, CFG-DEBUG-003, DEPLOY-DEBUG-001, JS-ERR-001, PY-ERR-001 … | 发现 3 项 |
+| 密钥与配置 | CORS 过宽 | 自动规则 | JS-CORS-001, JS-CORS-002, CFG-CORS-001, CFG-CORS-002, WEB-CORS-001, WEB-CORS-002 | 发现 1 项 |
+| 密钥与配置 | Source map 公开 | 自动规则 | DEPLOY-SRCMAP-001, WEB-SRCMAP-001 | 自动规则未发现 |
+| 密钥与配置 | 云控制台配置 | 仅人工核查 | MANUAL-CLOUD | 待人工核查 |
+| 部署与网站 | 安全响应头 / CSP / HSTS / 点击劫持 | 自动规则 | WEB-CSP-001, WEB-CSP-002, WEB-CSP-003, WEB-HDR-001, WEB-HDR-002, WEB-HDR-003 … | 发现 1 项 |
+| 部署与网站 | HTTPS / TLS | 自动规则 | WEB-HTTPS-001, WEB-TLS-001, WEB-TLS-002, WEB-TLS-003, DEPLOY-TLS-001, WEB-FORM-001 | 发现 1 项 |
+| 部署与网站 | .git / .env / 敏感文件可下载 | 自动规则 | WEB-EXPOSE-001 | 自动规则未发现 |
+| 部署与网站 | 备份 / 数据库导出可下载 | 自动规则 | WEB-BACKUP-001, DEPLOY-BACKUP-001 | 自动规则未发现 |
+| 部署与网站 | 数据库管理面板暴露 | 自动规则 | WEB-DBADMIN-001, DEPLOY-DBADMIN-001, DEPLOY-DB-001 | 发现 1 项 |
+| 部署与网站 | API 文档公开 | 自动规则 | WEB-APIDOCS-001 | 自动规则未发现 |
+| 部署与网站 | 调试 / 监控端点暴露 | 自动规则 | WEB-DEBUG-003 | 自动规则未发现 |
+| 部署与网站 | GraphQL 自省 / 无深度限制 | 自动规则 | WEB-GQL-001, BL-GQL-001, BL-GQL-002 | 自动规则未发现 |
+| 部署与网站 | 对象存储公开读 / 公开写 | 自动规则 | DEPLOY-S3-001, DEPLOY-S3-002 · MANUAL-CLOUD | 自动规则未发现；待人工核查 |
+| 部署与网站 | 容器特权 / Docker socket | 自动规则 | DEPLOY-CONT-001, DEPLOY-CONT-002, DEPLOY-CONT-003, DEPLOY-CONT-004 | 发现 2 项 |
+| 部署与网站 | 子域名接管 | 仅人工核查 | MANUAL-SUBDOMAIN | 待人工核查 |
+| 滥用与资源耗尽 | 短信轰炸 / 短信刷量 | 自动线索 + 人工核查 | BL-SMS-001 · MANUAL-RATE | 自动规则未发现；待人工核查 |
+| 滥用与资源耗尽 | 邮件轰炸 | 自动线索 + 人工核查 | BL-EMAIL-001 · MANUAL-RATE | 自动规则未发现；待人工核查 |
+| 滥用与资源耗尽 | 无分页 / 分页无上限 | 自动规则 | BL-PAGE-001, BL-PAGE-002 | 自动规则未发现 |
+| 滥用与资源耗尽 | 请求体 / 上传过大 | 自动规则 | JS-BODY-001, JS-UPLOAD-002, PY-UPLOAD-002 | 自动规则未发现 |
+| 滥用与资源耗尽 | 批量注册 / 薅羊毛 | 仅人工核查 | MANUAL-ABUSE | 待人工核查 |
+| 供应链 | 拼写相近的恶意包（typosquatting） | 自动规则 | DEP-TYPO-001 | 发现 1 项 |
+| 供应链 | AI 幻觉包名（slopsquatting） | 自动线索 + 人工核查 | DEP-SLOP-001 · MANUAL-DEPS | 发现 1 项 |
+| 供应链 | 无 lockfile / 版本不固定 | 自动规则 | DEP-LOCK-001, DEP-PIN-001, DEP-PIN-002, DEP-PIN-003 | 发现 3 项 |
+| 供应链 | 安装脚本 / 非注册表来源 | 自动规则 | DEP-SCRIPT-001, DEP-SRC-001, DEP-SRC-002, DEP-IDX-001 | 发现 2 项 |
+| 供应链 | 已知漏洞依赖（CVE） | 自动线索 + 人工核查 | DEP-CVE-* · MANUAL-DEPS | 自动规则未发现；待人工核查 |
+| 供应链 | CI / GitHub Actions 注入与权限 | 自动规则 | CI-INJ-001, CI-PERM-001, CI-PERM-002, CI-PIN-001, CI-PRT-001, CI-PRT-002 | 发现 5 项 |
+| 供应链 | 恶意 Skill / MCP / Agent 配置 | 自动规则 | SKILL-*, MCP-*, AGENT-* | 发现 10 项 |
+
 ## 3. 检查覆盖 / Coverage
 
 | 检查 Check | 模块 Module | 状态 State | 说明 Detail |
@@ -867,6 +1124,20 @@ _本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与�
 | mcp-config | mcp | completed | 2 config file(s) parsed |
 | mcp-tool-descriptions | mcp | skipped | Live tool descriptions were NOT fetched (Guardian never starts MCP servers). Tool-poisoning in remote/npm servers is not covered; scan their source with \`scan-skills\`/\`scan-code\` if available. |
 | coverage | core | completed | all in-scope text files within limits were scanned |
+| manual:MANUAL-IDOR | manual | skipped (required) | 越权访问（IDOR / 跨租户）实测 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-RACE | manual | skipped (required) | 竞态条件（并发重复兑换 / 扣款 / 超卖） - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-ENTITLE | manual | skipped (required) | 付费权益只在服务端判定 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-REFUND | manual | skipped (required) | 退款 / 拒付 / 取消订阅后回收权益 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-FLOW | manual | skipped (required) | 注册 / 登录 / 找回密码完整流程 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-SESSION | manual | skipped (required) | 会话与 Cookie（生产环境） - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-MFA | manual | skipped (required) | 管理员与运维账号的多因素认证 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-RATE | manual | skipped (required) | 限流在生产环境真实生效 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-ABUSE | manual | skipped (required) | 批量注册 / 薅羊毛 / 刷奖励 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-UPLOAD | manual | not_applicable | 文件上传实测 - 未发现相关功能，不适用 |
+| manual:MANUAL-AI | manual | not_applicable | AI 功能红队测试（提示注入 / 工具滥用 / 数据泄露） - 未发现相关功能，不适用 |
+| manual:MANUAL-CLOUD | manual | skipped (required) | 云控制台中的安全配置 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-SUBDOMAIN | manual | skipped (required) | 子域名接管与 DNS 记录 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
+| manual:MANUAL-DEPS | manual | skipped (required) | 陌生依赖与 AI 推荐包的真实性 - 未自动检查：静态分析无法判定，需要按「人工核查清单」手动验证并签核 |
 
 ## 5. 警告 / Warnings
 

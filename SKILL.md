@@ -44,6 +44,7 @@ All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's d
 | 修复漏洞 / 给我修复方案 | `fix <project>` → prints the remediation plan; see "Remediation plan" |
 | 重新验证上次发现的漏洞 | `verify <project> --of full-audit` |
 | 这个风险我接受 / 这是误报 | `decide <project> --item F3 --accept --reason ... --expires YYYY-MM-DD` (or `--false-positive`) |
+| 人工核查项已经验证过了 | `decide <project> --item MANUAL-RACE --verified --reason "what was tested and the result"` (only after the user says they did the manual test) |
 | 对 Security Guardian 自身进行安全审计 | `self-audit` |
 
 Exit codes follow the verdict: 0 🟢/🟡, 2 🔴, 3 ⚪ checks incomplete, 4 usage/scope/policy error. `--strict` makes the exit code follow the strict raw gate instead (0 PASS/WARNING, 2 BLOCKED, 3 INCOMPLETE).
@@ -59,7 +60,8 @@ Every report starts with a **verdict** that answers one question: can the websit
    - **⚪ 检查未完成**: required checks did not finish. Never call this a pass; give the "如何完成检查" steps. If red/yellow issues are already known, the colour stays and "检查未完成" is shown as a separate note.
 2. **At most 3 actions** (`verdict.actions`), already merged by root cause. For 🟡 待核实 items, verify the context yourself first (open the cited file and line) and say what you found; mark clear false positives with `decide --false-positive` after the user agrees.
 3. For Skill audits, the per-Skill list (`verdict.subjects`): 停用 / 核实后再用 / 可以继续使用.
-4. The path of `security-report.html` (open it for the user if your environment can). Detailed findings, the strict gate, coverage and the full remediation plan are folded there for traceability; do not paste them unless asked.
+4. For `pre-release` / `full-audit`: the **人工核查清单** (`stats.manual_checklist`). These items are NOT checked automatically (race conditions, subdomain takeover, cloud-console settings, MFA, ...). While applicable items are unsigned the verdict stays ⚪ — say so plainly, list the pending item ids with one line each, and offer the step-by-step test from the report. Never sign an item off yourself; record `--verified` only with the user's own description of what they tested.
+5. The path of `security-report.html` (open it for the user if your environment can). Detailed findings, the strict gate, coverage and the full remediation plan are folded there for traceability; do not paste them unless asked.
 
 Never invent extra recommendations to fill space. If the verdict is 🟢, say so in one or two sentences.
 
@@ -93,4 +95,4 @@ If installed, Guardian runs them sandboxed (no shell, minimal env, resource limi
 
 ## Limits to state honestly
 
-Static heuristics cannot prove business logic correct; JS/TS checks are single-line heuristics; MCP tool descriptions are not fetched live; cloud dashboards (Supabase/Vercel/AWS) are not queried. See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
+Static heuristics cannot prove business logic correct (contextual rules look for the mitigation in the same file only, so a limiter or auth check in shared middleware elsewhere can still produce a 待核实 lead — open the file and check before calling it real); JS/TS checks are single-line heuristics; MCP tool descriptions are not fetched live; cloud dashboards (Supabase/Vercel/AWS) are not queried. See [SECURITY.md](SECURITY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).

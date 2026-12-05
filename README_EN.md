@@ -9,6 +9,15 @@ A read-only, low-privilege security engineering Skill for AI agents and vibe-cod
 - **Never executes what it scans**, never starts MCP servers, never modifies your project.
 - **Fails closed.** Missing tools, stale vulnerability data or failed checks make the gate `INCOMPLETE`, never `PASS`.
 
+## Coverage
+
+- **Skills / MCP / agent settings:** prompt injection, hidden instructions, exfiltration, credential theft, remote code, persistence, obfuscation, unpinned `npx -y`, auto-approve, plaintext secrets.
+- **Source code:** SQL / NoSQL injection, command injection, SSTI (Jinja2 and JS template engines), XSS, SSRF (incl. stored webhook / avatar URLs), path traversal, open redirect, deserialization, prototype pollution, ReDoS, CSV formula injection, HTML-email injection, XXE, upload type / size, weak crypto, JWT verification and weak secrets.
+- **Business logic:** IDOR and cross-tenant access, admin checks, mass assignment, over-exposed records, unprotected cron endpoints; payments (client-side amount / quantity / price id, entitlement on success_url, refunds not revoked, webhook signature and idempotency, coupons, race conditions, referral abuse); OTP, password reset, session, OAuth, CSRF, default admin seeds; Supabase RLS (incl. users editing their own sensitive columns, `user_metadata` roles, storage, SECURITY DEFINER functions) and Firebase rules; AI (direct and indirect prompt injection, output rendered as HTML or executed, secrets in system prompts, client-chosen model / tokens, open AI proxies, high-risk tools); rate limits, pagination, email / SMS abuse, GraphQL limits.
+- **Secrets, dependencies, deployment, websites:** secrets in workspace, git history, bundles, browser-side API calls and logs; typosquatting and an offline slopsquatting check; Docker / K8s / Nginx, DB admin panels, public backups, production source maps, public S3; authorised websites (headers, TLS, CORS, debug pages, and with `--level safe-probe` GET-only probes for dotenv / git files, backups, DB admin panels, API docs, debug endpoints and GraphQL introspection).
+- Contextual rules (`rules/app_rules.json`) only fire when the mitigation (auth, limiter, validation) is not found in the same file; they are never `Confirmed`.
+- **Manual verification checklist (`pre-release` / `full-audit`):** 14 items static analysis cannot decide (race conditions, subdomain takeover, cloud-console settings, MFA, ...), each with step-by-step manual tests. Applicable items that are not signed off keep the gate `INCOMPLETE` and are listed as *not automatically checked* (`gate.not_automated`). Reports also include an attack-checklist coverage table (`rules/attack_coverage.json`, 94 items: automatic / automatic lead + manual / manual only).
+
 ## Install
 
 ```bash
@@ -69,6 +78,7 @@ python3 $SG full-audit .
 python3 $SG pre-release . --format md,json,html,sarif --out ./security-reports
 python3 $SG fix .                                  # remediation plan: P0-P3 tiers, packages A/B/C, how to fix each item
 python3 $SG decide . --item F9 --accept --reason "..." --expires 2027-01-31   # record risk acceptance (or --false-positive)
+python3 $SG decide . --item MANUAL-RACE --verified --reason "..."            # sign off a manual checklist item (<= 90 days)
 python3 $SG verify . --of full-audit               # re-scan and compare: Verified / Fixed / still present / new
 python3 $SG self-audit
 ```
@@ -127,8 +137,8 @@ guardian/core/            policy, scope, sandbox, netguard, findings, redaction,
 guardian/scanners/        skills, mcp, source_code, business_logic, secrets, dependencies, website, deployment
 guardian/adapters/        optional: semgrep, bandit, gitleaks, osv, trivy, zap
 guardian/reporters/       md / json / html / sarif
-guardian/verification/    gate, verify, self-audit
-rules/                    JSON detection rules (reviewable, linear regexes)
+guardian/verification/    gate, verify, self-audit, plan, verdict, manual checklist, attack coverage
+rules/                    JSON detection rules (reviewable, linear regexes); app_rules.json, attack_coverage.json
 config/policy.json
 tests/                    pytest suite (fixtures generated at runtime)
 ```
@@ -136,4 +146,4 @@ tests/                    pytest suite (fixtures generated at runtime)
 The brief's suggested layout put `core/`, `scanners/` etc. at the top level. They are nested under one `guardian/` package so that generic names like `core` cannot be shadowed by (or shadow) modules in a scanned project, and so the CLI can strip the working directory from `sys.path`.
 
 ## Known limitations & residual risk
-See `TEST_REPORT.md` (end) and `THREAT_MODEL.md`. In short: heuristics produce false positives/negatives; JS/TS analysis is per-line; business-logic results need runtime confirmation with two test accounts; MCP tool descriptions are not fetched; cloud dashboards are not inspected; without osv-scanner there is no CVE matching; on non-Linux systems third-party adapters are refused unless you relax the policy.
+See `TEST_REPORT.md` (end) and `THREAT_MODEL.md`. In short: heuristics produce false positives/negatives; JS/TS analysis is per-line; business-logic results need runtime confirmation with two test accounts; contextual rules look for mitigations in the same file only (middleware elsewhere can still leave a lead to verify); race conditions, subdomain takeover, cloud-console settings and MFA cannot be decided statically and are in the manual checklist; MCP tool descriptions are not fetched; cloud dashboards are not inspected; without osv-scanner there is no CVE matching; on non-Linux systems third-party adapters are refused unless you relax the policy.
