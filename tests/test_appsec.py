@@ -93,3 +93,17 @@ def test_changed_since_limits_scope(tmp_path, policy):
     r = scan("scan-code", d, policy, changed_since="HEAD")
     files = {f.file for f in r.findings}
     assert "new.py" in files and "old.py" not in files
+
+
+def test_real_world_trial_false_positives(tmp_path, policy):
+    """From the first real-project trial (Next.js + Supabase + Stripe starter)."""
+    import base64
+    payload = base64.urlsafe_b64encode(json.dumps({"iss": "supabase-demo", "role": "anon", "exp": 1983812996}).encode()).decode().rstrip("=")
+    demo = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9." + payload + ".CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0"
+    write(tmp_path, {".env.local.example": f"NEXT_PUBLIC_SUPABASE_ANON_KEY={demo}\n", ".env.example": "STRIPE_SECRET_KEY=\n",
+                     "schema.sql": "create table products (id text primary key);\nalter table products enable row level security;\n"
+                                   "create policy \"public read\" on products for select using (true);\n"})
+    r = scan("full-audit", tmp_path, policy, no_git_history=True)
+    ids = {f.rule_id for f in r.findings if f.severity in ("Critical", "High", "Medium")}
+    assert "SECRET-JWT" not in rules(r) and "DEPLOY-PERM-002" not in ids and "BL-RLS-002" not in ids, ids
+    assert any(f.rule_id == "BL-RLS-002" and f.status == "Needs Review" for f in r.findings)

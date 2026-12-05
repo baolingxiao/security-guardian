@@ -133,7 +133,8 @@ def file_permissions(ctx: Context) -> None:
             mode = os.lstat(ev.path).st_mode
         except OSError:
             continue
-        sensitive = re.search(r"(^|/)(\.env[\w.]*|.*\.(pem|key|p12|pfx)|id_rsa\w*|credentials(\.json)?|service-account.*\.json)$", ev.rel)
+        sensitive = re.search(r"(^|/)(\.env[\w.]*|.*\.(pem|key|p12|pfx)|id_rsa\w*|credentials(\.json)?|service-account.*\.json)$", ev.rel) \
+            and not re.search(r"\.(example|sample|template|dist)$", ev.rel, re.I)
         if mode & stat.S_IWOTH:
             _f(ctx, "DEPLOY-PERM-001", "World-writable file", "Medium", "Confirmed", ev.rel, oct(mode & 0o777),
                "Any local user can modify it.", "Code/config tampering.", "chmod o-w", cwe="CWE-732")

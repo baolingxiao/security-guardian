@@ -180,10 +180,13 @@ def check_supabase_sql(ctx: Context, rel: str, text: str) -> None:
         body = m.group(3)
         if re.search(r"using\s*\(\s*true\s*\)|with\s+check\s*\(\s*true\s*\)", body):
             cmd = re.search(r"for\s+(select|insert|update|delete|all)", body)
-            sev = "Medium" if cmd and cmd.group(1) == "select" else "Critical"
-            ctx.add(rule_id="BL-RLS-002", title=f"RLS policy '{m.group(1)}' on {m.group(2)} allows everyone (true)", severity=sev,
-                    status="Confirmed", module=MODULE, file=rel, evidence=m.group(0)[:200], cwe="CWE-284", owasp="A01:2025",
-                    cause="Policy expression is literally true.", impact="RLS is enabled but grants access to all rows for everyone.",
+            read_only = bool(cmd and cmd.group(1) == "select")
+            sev = "Low" if read_only else "Critical"
+            ctx.add(rule_id="BL-RLS-002", title=f"RLS policy '{m.group(1)}' on {m.group(2)} allows everyone (true)"
+                    + (" - public read" if read_only else ""), severity=sev,
+                    status="Needs Review" if read_only else "Confirmed", module=MODULE, file=rel, evidence=m.group(0)[:200], cwe="CWE-284", owasp="A01:2025",
+                    cause="Policy expression is literally true." + (" For SELECT this is often intentional (public catalog / pricing)." if read_only else ""),
+                    impact="Everyone (including anonymous users with the anon key) can " + ("read every row; fine only if the whole table is meant to be public." if read_only else "modify every row."),
                     recommendation="Use auth.uid() = user_id (and a role check for admin access).")
     if re.search(r"security\s+definer", low) and not re.search(r"set\s+search_path", low):
         ctx.add(rule_id="BL-DB-001", title="SECURITY DEFINER function without fixed search_path", severity="Medium", status="Suspected",

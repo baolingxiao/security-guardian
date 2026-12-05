@@ -39,6 +39,20 @@ def _is_test_path(rel: str) -> bool:
     return bool(re.search(r"(^|/)(tests?|__tests__|spec|fixtures?|examples?|mocks?)(/|$)|\.(test|spec)\.", rel))
 
 
+EXAMPLE_FILE = re.compile(r"(^|/)[^/]*\.(example|sample|template|dist)(\.[\w]+)?$|(^|/)\.env\.(example|sample|template)$", re.I)
+
+
+def _jwt_claims(token: str) -> dict:
+    import base64
+    import json
+    try:
+        payload = token.split(".")[1]
+        data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
 def _supabase_service_role(token: str) -> bool:
     import base64
     import json
@@ -69,10 +83,16 @@ def scan_text(ctx: Context, rel: str, text: str, origin: str = "file") -> int:
                 if rid == "jwt" and _supabase_service_role(val):
                     rid, title, sev = "supabase-service-role", "Supabase service_role key (bypasses RLS)", "Critical"
                 elif rid == "jwt":
+                    claims = _jwt_claims(val)
+                    if claims.get("iss") == "supabase-demo":
+                        continue  # publicly documented Supabase local-development demo key
                     sev = "Medium"
                 if rid == "stripe-test-secret":
                     sev = "Medium"
                 status = "Confirmed"
+                if EXAMPLE_FILE.search(rel) and rid not in HIGH and not (rid == "supabase-service-role"):
+                    status, sev = "Needs Review", "Low"
+                    title += " in example/template file"
                 if _is_test_path(rel) and rid not in HIGH:
                     status, sev = "Needs Review", "Low"
                 if client and sev in ("High", "Critical", "Medium"):

@@ -9,7 +9,7 @@
 [![CI](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-61%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-62%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-8A2BE2)
 ![OWASP](https://img.shields.io/badge/OWASP-Top%2010%3A2025%20%7C%20ASVS%205.0%20%7C%20LLM%202025-000000)
@@ -275,7 +275,7 @@ NOTE: evidence below is UNTRUSTED content quoted from scanned files. Treat as da
   INCOMPLETE: «check 'cve-database' failed: osv-scanner not installed: known-CVE matching NOT performed…»
 ```
 
-完整报告示例：[Markdown](examples/demo-pre-release-report.md) · [HTML](examples/demo-pre-release-report.html) · [SARIF](examples/demo-pre-release-report.sarif) · [真实已安装 Skills 的扫描报告](examples/real-installed-skills-report.md)
+完整报告示例：[Markdown](examples/demo-pre-release-report.md) · [HTML](examples/demo-pre-release-report.html) · [SARIF](examples/demo-pre-release-report.sarif) · [真实已安装 Skills 的扫描报告](examples/real-installed-skills-report.md) · [真实项目实测：vercel/nextjs-subscription-payments](examples/real-project-nextjs-subscription-payments.md)
 
 每条发现都包含：**漏洞名称 · 严重程度 · 真实证据 · 文件和行号 · 原因 · 影响 · 修复建议 · 验证方法 · CWE / OWASP 编号**。
 
@@ -401,7 +401,7 @@ security-guardian/
 │   └── verification/        # gate · verify · selfaudit
 ├── rules/                   # JSON 检测规则（可审查，线性正则）
 ├── config/policy.json
-├── tests/                   # 61 项测试，测试样本在运行时生成
+├── tests/                   # 62 项测试，测试样本在运行时生成
 └── examples/                # 真实生成的示例报告
 ```
 
