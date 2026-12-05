@@ -11,27 +11,28 @@ A read-only, low-privilege security engineering Skill for AI agents and vibe-cod
 
 ## Install
 
-Agent Skills layout — copy the folder (its name must stay `security-guardian`):
+Security Guardian follows the open [Agent Skills specification](https://agentskills.io/specification) and its engine is a plain Python CLI, so it is not tied to any one agent. Copy the folder into your tool's skills directory (its name must stay `security-guardian`):
 
 | Agent | Personal install | Project install |
 |---|---|---|
+| Codex | `~/.agents/skills/security-guardian/` | `.agents/skills/security-guardian/` |
 | Claude Code | `~/.claude/skills/security-guardian/` | `.claude/skills/security-guardian/` |
-| Codex | `~/.codex/skills/security-guardian/` | `.agents/skills/security-guardian/` |
 | Cursor / other Agent-Skills tools | the tool's skills directory | — |
 
 ```bash
-unzip security-guardian.skill -d ~/.claude/skills/        # or copy the directory
-python3 ~/.claude/skills/security-guardian/scripts/sg.py self-audit   # verify the install
+git clone https://github.com/baolingxiao/security-guardian ~/.agents/skills/security-guardian   # Codex
+# or: ~/.claude/skills/security-guardian for Claude Code
+python3 ~/.agents/skills/security-guardian/scripts/sg.py self-audit   # verify the install
 ```
 
-Then ask your agent in natural language, e.g. "检查我安装的所有 Skills 是否安全" or "Is this project ready to launch?".
+In Codex you can also invoke it explicitly with `$security-guardian` or `/skills`. Then ask your agent in natural language, e.g. "检查我安装的所有 Skills 是否安全" or "Is this project ready to launch?".
 
 **Uninstall:** delete the skill directory, and optionally Guardian's state dir: `rm -rf ~/.local/state/security-guardian` (or `$SECURITY_GUARDIAN_STATE`). Guardian installs nothing else.
 
 ## CLI
 
 ```bash
-SG=~/.claude/skills/security-guardian/scripts/sg.py
+SG=~/.agents/skills/security-guardian/scripts/sg.py   # your install path
 python3 $SG scan-skills --discover                 # all installed skills (Claude/Codex/Cursor/Gemini/...)
 python3 $SG scan-skills ./some-skill               # one skill
 python3 $SG scan-mcp --discover                    # MCP servers + agent permission settings

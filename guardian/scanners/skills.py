@@ -49,6 +49,7 @@ def default_skill_dirs(project: Path | None = None) -> list[Path]:
         home / ".cursor" / "skills",
         home / ".cursor" / "rules",
         home / ".gemini" / "skills",
+        Path("/etc/codex/skills"),
         home / ".config" / "opencode" / "skill",
     ]
     if project:

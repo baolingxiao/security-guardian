@@ -2,7 +2,7 @@
 name: security-guardian
 description: Read-only security auditor for AI agents and vibe-coded apps. Use when the user asks to check installed Skills, MCP servers, plugins or agent settings for malicious behaviour; audit a website/app's source code, auth, permissions, Supabase/Firebase rules, payments or AI features; find leaked API keys; check dependencies/supply chain; test an authorised website's security headers; check deployment config; decide if a project is ready to launch; verify a fix; or audit this tool itself. Triggers include 检查 Skill 安全, MCP 安全, 网站漏洞, API Key 泄露, 上线前安全检查, security audit, pre-release check.
 license: Apache-2.0
-compatibility: Python 3.11+ (standard library only). Linux recommended for network-namespace sandboxing of optional scanners. No network needed except for authorised website scans.
+compatibility: Any agent that supports the Agent Skills format (e.g. Codex, Claude Code). Requires Python 3.11+ (standard library only). Linux recommended for network-namespace sandboxing of optional scanners. No network needed except for authorised website scans.
 metadata:
   version: "0.1.0"
 ---

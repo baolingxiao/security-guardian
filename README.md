@@ -9,7 +9,7 @@
 [![CI](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-62%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-63%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-8A2BE2)
 ![OWASP](https://img.shields.io/badge/OWASP-Top%2010%3A2025%20%7C%20ASVS%205.0%20%7C%20LLM%202025-000000)
@@ -22,7 +22,7 @@
 
 > 你用 AI 写出了一个能跑的网站。但你不确定：用户能不能看到别人的数据？API Key 有没有被打包进前端？那个从网上装的 Skill 会不会偷偷读你的 `~/.ssh`？
 >
-> **Security Guardian** 是一个可以直接装进 Claude Code / Codex / Cursor 的 Skill。你只要用自然语言说一句"检查一下这个项目能不能上线"，它就会像一位独立的安全工程师那样，跑完确定性的扫描、给出带证据的报告、告诉你先修什么，并在你修完后重新验证。
+> **Security Guardian** 是一个遵循开放 Agent Skills 规范的通用 Skill，可以装进 Codex、Claude Code 以及其他兼容的 Agent。你只要用自然语言说一句"检查一下这个项目能不能上线"，它就会像一位独立的安全工程师那样，跑完确定性的扫描、给出带证据的报告、告诉你先修什么，并在你修完后重新验证。
 
 <table>
 <tr>
@@ -75,30 +75,38 @@
 
 **要求：** Python 3.11+。**不需要 `pip install` 任何东西**，只用 Python 标准库。
 
-```bash
-# 1. 克隆到你的 Agent 的 skills 目录（目录名必须是 security-guardian）
-git clone https://github.com/baolingxiao/security-guardian ~/.claude/skills/security-guardian
+Security Guardian 遵循开放的 [Agent Skills 规范](https://agentskills.io/specification)（`SKILL.md` 只用 `name` / `description` 等标准字段），扫描引擎是普通的 Python 命令行程序，**不依赖任何特定 Agent**。只要把它放进你所用工具的 skills 目录即可（目录名必须是 `security-guardian`）：
 
-# 2. 自检：验证安装完整性和沙箱能力
-python3 ~/.claude/skills/security-guardian/scripts/sg.py self-audit
-```
+| 你用的工具 | 安装命令（个人级，所有项目可用） | 调用方式 |
+|---|---|---|
+| **Codex**（CLI / IDE / App） | `git clone https://github.com/baolingxiao/security-guardian ~/.agents/skills/security-guardian` | 自然语言自动触发，或输入 `$security-guardian` / 运行 `/skills` 选择 |
+| **Claude Code** | `git clone https://github.com/baolingxiao/security-guardian ~/.claude/skills/security-guardian` | 自然语言自动触发，或在话里点名 "用 security-guardian…" |
+| **其他兼容 Agent Skills 的工具**（Gemini CLI、Cursor 等） | 克隆到该工具文档中的 skills 目录 | 按该工具的方式调用 |
+| **任何 Agent / CI / 纯终端** | 克隆到任意位置 | `python3 <路径>/scripts/sg.py pre-release .` |
 
 <details>
-<summary><b>📦 其他 Agent 的安装位置</b></summary>
+<summary><b>📦 只给某一个项目安装（项目级）</b></summary>
 
-| Agent | 个人安装 | 项目内安装 |
-|---|---|---|
-| **Claude Code** | `~/.claude/skills/security-guardian/` | `.claude/skills/security-guardian/` |
-| **Codex** | `~/.codex/skills/security-guardian/` | `.agents/skills/security-guardian/` |
-| **Cursor / 其他兼容 [Agent Skills](https://agentskills.io/specification) 的工具** | 工具的 skills 目录 | — |
-| **直接当命令行用** | 任意位置 | — |
+| 工具 | 项目内位置 |
+|---|---|
+| Codex | `<项目>/.agents/skills/security-guardian/` |
+| Claude Code | `<项目>/.claude/skills/security-guardian/` |
+
+> 同一份文件可以同时给多个工具用：克隆一次，再用符号链接，例如
+> `ln -s ~/.agents/skills/security-guardian ~/.claude/skills/security-guardian`
 
 </details>
 
-然后在 Agent 里说：
+安装后先自检（把路径换成你的安装位置）：
+
+```bash
+python3 ~/.agents/skills/security-guardian/scripts/sg.py self-audit
+```
+
+然后重启你的 Agent，在项目目录里说：
 
 ```text
-检查当前网站是否适合上线
+检查当前项目是否适合上线
 ```
 
 就这样。🎉
@@ -124,7 +132,7 @@ python3 ~/.claude/skills/security-guardian/scripts/sg.py self-audit
 
 ### 用自然语言调用
 
-安装后直接对 Agent 说话即可，Agent 会自动选择对应模式：
+安装后直接对 Agent 说话即可，Agent 会自动选择对应模式（Codex 也可以输入 `$security-guardian` 显式调用）：
 
 | 你说 | Guardian 做 |
 |---|---|
@@ -144,7 +152,7 @@ python3 ~/.claude/skills/security-guardian/scripts/sg.py self-audit
 ### 命令行模式一览
 
 ```bash
-SG=~/.claude/skills/security-guardian/scripts/sg.py
+SG=~/.agents/skills/security-guardian/scripts/sg.py   # 换成你的安装路径
 ```
 
 | 模式 | 命令 | 说明 |
@@ -187,7 +195,7 @@ SG=~/.claude/skills/security-guardian/scripts/sg.py
 <summary><b>🎯 场景 1：装了一个来路不明的 Skill</b></summary>
 
 ```bash
-python3 $SG scan-skills ~/.claude/skills/some-pdf-helper
+python3 $SG scan-skills ~/.agents/skills/some-pdf-helper
 ```
 
 Guardian 会抓到这类真实攻击手法：
@@ -368,7 +376,7 @@ Guardian 内置规则开箱即用。如果你的 `PATH` 里有下面这些工具
 
 ```mermaid
 flowchart TB
-    subgraph Agent["🤖 AI Agent（Claude Code / Codex / Cursor）"]
+    subgraph Agent["🤖 任意兼容 Agent Skills 的 AI Agent（Codex / Claude Code / …）"]
         SK[SKILL.md<br/>规则 + 调用方式]
     end
     SK -->|python3 scripts/sg.py| CLI
@@ -401,7 +409,7 @@ security-guardian/
 │   └── verification/        # gate · verify · selfaudit
 ├── rules/                   # JSON 检测规则（可审查，线性正则）
 ├── config/policy.json
-├── tests/                   # 62 项测试，测试样本在运行时生成
+├── tests/                   # 63 项测试，测试样本在运行时生成
 └── examples/                # 真实生成的示例报告
 ```
 
