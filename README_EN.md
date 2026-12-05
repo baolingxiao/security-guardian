@@ -54,6 +54,7 @@ Then ask, e.g. "检查我安装的所有 Skills 是否安全" or "Is this projec
 
 ```bash
 SG=~/.agents/skills/security-guardian/scripts/sg.py   # your install path
+python3 $SG scan-installed                         # everything installed in your AI agents (skills + MCP + settings)
 python3 $SG scan-skills --discover                 # skills in common agent skills directories
 python3 $SG scan-skills ./some-skill               # one skill
 python3 $SG scan-mcp --discover                    # MCP servers + agent permission settings

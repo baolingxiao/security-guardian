@@ -94,6 +94,9 @@
         "skills",
         "secrets",
         "source_code"
+      ],
+      "scan-installed": [
+        "mcp"
       ]
     }
   },

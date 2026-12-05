@@ -19,7 +19,7 @@ from .core.policy_engine import Policy, PolicyError
 from .reporters import render
 from .verification import gate, verify
 
-MODES = ["scan-skills", "scan-mcp", "scan-code", "scan-secrets", "scan-dependencies", "scan-website", "scan-deployment",
+MODES = ["scan-installed", "scan-skills", "scan-mcp", "scan-code", "scan-secrets", "scan-dependencies", "scan-website", "scan-deployment",
          "full-audit", "pre-release", "fix", "verify", "self-audit"]
 
 
@@ -61,6 +61,14 @@ def resolve_roots(a: argparse.Namespace, policy: Policy) -> tuple[str | None, li
         from .scanners.mcp import default_config_paths
         # pass the config FILES themselves as roots: never widen the scope to the whole home directory
         roots += [str(p) for p in default_config_paths(Path.cwd())]
+    if a.mode == "scan-installed":
+        # everything the user has installed into AI agents: skill dirs + MCP/agent config FILES
+        from .scanners.mcp import default_config_paths
+        from .scanners.skills import default_skill_dirs
+        roots += [str(p) for p in default_skill_dirs(Path.cwd())] + list(policy["skill_discovery"]["extra_dirs"])
+        roots += [str(p) for p in default_config_paths(Path.cwd())]
+        if not roots:
+            raise SystemExit("scan-installed found no agent skill directories or MCP/agent config files on this machine")
     if a.mode == "self-audit" and not roots:
         roots = [str(Path(__file__).resolve().parents[1])]
     if not roots:
@@ -164,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         print(fix_plan(str(Path(a.target).resolve()), policy))
         return 0
     mode = a.verify_mode if a.mode == "verify" else a.mode
-    if a.mode == "verify" and mode not in MODES[:9]:
+    if a.mode == "verify" and mode not in MODES[:10]:
         print("--of must be a scan mode", file=sys.stderr)
         return 4
     try:

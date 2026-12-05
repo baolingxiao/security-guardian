@@ -14,7 +14,7 @@ from .integrity import state_dir
 from .policy_engine import Policy
 from .scope_validator import ScopedReader, ScopeError
 
-STATIC_MODES = {"scan-skills", "scan-mcp", "scan-code", "scan-secrets", "scan-dependencies", "scan-deployment",
+STATIC_MODES = {"scan-installed", "scan-skills", "scan-mcp", "scan-code", "scan-secrets", "scan-dependencies", "scan-deployment",
                 "full-audit", "pre-release", "self-audit"}
 FULL = ["secrets", "source_code", "business_logic", "dependencies", "deployment", "mcp", "skills"]
 
@@ -147,6 +147,11 @@ def _run_static(mode: str, ctx: Context, reader: ScopedReader, options: dict) ->
     if mode == "scan-skills":
         skills.run(ctx, roots=reader.roots, update_baseline=options.get("update_baseline", False))
     elif mode == "scan-mcp":
+        mcp.run(ctx)
+    elif mode == "scan-installed":
+        skill_roots = [r for r in reader.roots if r.is_dir()]
+        if skill_roots:
+            skills.run(ctx, roots=skill_roots, update_baseline=options.get("update_baseline", False))
         mcp.run(ctx)
     elif mode == "scan-code":
         source_code.run(ctx)

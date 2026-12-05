@@ -28,6 +28,7 @@ All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's d
 
 | User says | Run |
 |---|---|
+| 检查我安装的所有东西 / audit everything installed in my AI agents (Skills + MCP + agent settings) | `scan-installed` |
 | 检查我安装的所有 Skills / check my installed skills | `scan-skills --discover` |
 | 检查这个 Skill 有没有恶意代码 | `scan-skills <skill-dir>` |
 | 检查我安装的 MCP Servers / agent settings | `scan-mcp --discover` (and/or `scan-mcp <project>`) |

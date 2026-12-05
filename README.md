@@ -9,7 +9,7 @@
 [![CI](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-63%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-65%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Model](https://img.shields.io/badge/model-agnostic-ff69b4)
 ![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-8A2BE2)
@@ -141,6 +141,8 @@ python3 security-guardian/scripts/sg.py pre-release . --format md --out ./sg-rep
 
 </details>
 
+> 💡 **连安装都不用自己动手**：在本机运行的 Agent 里直接说"帮我把 https://github.com/baolingxiao/security-guardian 安装到你的 skills 目录"，然后说"用 security-guardian 检查我安装的所有东西"，剩下的扫描、核实、解读、修复和复检都由 AI 自动完成（修改文件前会逐项征求你的同意）。
+
 安装或接入后，在项目目录里对 AI 说：
 
 ```text
@@ -174,6 +176,7 @@ python3 security-guardian/scripts/sg.py pre-release . --format md --out ./sg-rep
 
 | 你说 | Guardian 做 |
 |---|---|
+| 检查我安装的所有东西有没有问题 | `scan-installed`（Skills + MCP + Agent 权限配置一次扫完） |
 | 检查我安装的所有 Skills 是否安全 | `scan-skills --discover` |
 | 检查这个 Skill 有没有恶意代码 | `scan-skills <目录>` |
 | 检查我安装的 MCP Servers | `scan-mcp --discover` |
@@ -195,6 +198,7 @@ SG=~/.agents/skills/security-guardian/scripts/sg.py   # 换成你的安装路径
 
 | 模式 | 命令 | 说明 |
 |---|---|---|
+| `scan-installed` | `python3 $SG scan-installed` | 一次检查本机所有 AI Agent 里装的东西：Skills + MCP + 权限设置 |
 | `scan-skills` | `python3 $SG scan-skills --discover` | 自动发现常见 Agent 工具 Skills 目录下的全部 Skills（也可以直接指定目录） |
 | `scan-mcp` | `python3 $SG scan-mcp --discover` | 只读取配置文件，**绝不启动** MCP Server |
 | `scan-code` | `python3 $SG scan-code .` | SAST + 业务逻辑 |
@@ -447,7 +451,7 @@ security-guardian/
 │   └── verification/        # gate · verify · selfaudit
 ├── rules/                   # JSON 检测规则（可审查，线性正则）
 ├── config/policy.json
-├── tests/                   # 63 项测试，测试样本在运行时生成
+├── tests/                   # 65 项测试，测试样本在运行时生成
 └── examples/                # 真实生成的示例报告
 ```
 

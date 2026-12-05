@@ -279,15 +279,10 @@ def scan_skill(ctx: Context, skill_dir: Path, rules: list[dict]) -> dict:
     return stats
 
 
-def guardian_install_verified(ctx: Context | None = None) -> bool:
-    """True only if every file of this Guardian installation matches MANIFEST.sha256."""
+def _verify_against_manifest(root: Path, manifest_text: str) -> bool:
     import hashlib
-    root = Path(__file__).resolve().parents[2]
-    man = root / "MANIFEST.sha256"
-    if not man.exists():
-        return False
     listed = {}
-    for line in man.read_text().splitlines():
+    for line in manifest_text.splitlines():
         if line.strip():
             d, rel = line.split(None, 1)
             listed[rel.strip()] = d
@@ -297,27 +292,45 @@ def guardian_install_verified(ctx: Context | None = None) -> bool:
             rel = os.path.relpath(os.path.join(dirpath, fn), root)
             if rel == "MANIFEST.sha256" or fn.endswith(".pyc"):
                 continue
-            if rel not in listed:
+            fp = os.path.join(dirpath, fn)
+            if rel not in listed or os.path.islink(fp):
                 return False
-            with open(os.path.join(dirpath, fn), "rb") as f:
+            with open(fp, "rb") as f:
                 if hashlib.sha256(f.read()).hexdigest() != listed[rel]:
                     return False
     return True
 
 
+def guardian_install_verified(ctx: Context | None = None, candidate: Path | None = None) -> bool:
+    """True only if `candidate` (default: this installation) is byte-identical to the RUNNING Guardian:
+    same MANIFEST.sha256 content and every file matching it. A look-alike skill that merely calls itself
+    security-guardian, or ships its own self-consistent manifest, does not qualify."""
+    running = Path(__file__).resolve().parents[2]
+    root = (candidate or running).resolve()
+    man_running = running / "MANIFEST.sha256"
+    man_cand = root / "MANIFEST.sha256"
+    if not man_running.exists() or not man_cand.is_file() or man_cand.is_symlink():
+        return False
+    text = man_running.read_text()
+    if man_cand.read_text() != text:
+        return False
+    return _verify_against_manifest(root, text)
+
+
 def guardian_signature_paths(ctx: Context, skill_dir: Path) -> list[str]:
     """Security Guardian's own rules, scanner code, tests, docs and example reports necessarily contain
-    attack strings. When the scanned directory is this exact installation AND it matches
-    MANIFEST.sha256, content rules run only on SKILL.md (what agents read); the code is instead
-    covered by self-audit's AST invariant checks. Otherwise every file is scanned."""
-    root = Path(__file__).resolve().parents[2]
-    if skill_dir.resolve() != root:
+    attack strings. When the scanned directory is an installation byte-identical to the running Guardian
+    (verified against MANIFEST.sha256), content rules run only on its SKILL.md (what agents read); the code
+    is covered by self-audit's AST invariant checks. Otherwise every file is scanned."""
+    root = skill_dir.resolve()
+    if not (root / "MANIFEST.sha256").is_file() or not (root / "guardian").is_dir():
         return []
-    if not guardian_install_verified(ctx):
-        ctx.result.warnings.append("Guardian installation does not match MANIFEST.sha256: scanning all of its files (self-matches expected).")
+    if not guardian_install_verified(ctx, root):
+        ctx.result.warnings.append(f"{ctx.reader.rel(skill_dir)} looks like a Security Guardian copy but is not identical to the running "
+                                   "version: all of its files were scanned (rule/test self-matches expected). Update or remove the old copy.")
         return []
-    if not any(c.name == "guardian-signature-data" for c in ctx.result.checks):
-        ctx.result.check("guardian-signature-data", MODULE, "skipped",
+    if not any(c.name == f"guardian-signature-data:{root}" for c in ctx.result.checks):
+        ctx.result.check(f"guardian-signature-data:{root}", MODULE, "skipped",
                          "verified Guardian installation: content rules applied to SKILL.md only; code covered by self-audit AST invariants")
     return [str(p) for p in root.iterdir() if p.name != "SKILL.md"]
 
