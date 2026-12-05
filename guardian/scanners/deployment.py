@@ -14,7 +14,7 @@ import re
 import stat
 import tomllib
 
-from ..core.context import Context, iter_lines
+from ..core.context import Context, iter_lines, apply_context_rules, load_context_rules
 from . import dependencies
 
 MODULE = "deployment"
@@ -157,8 +157,10 @@ def logging_presence(ctx: Context) -> None:
 
 def run(ctx: Context) -> None:
     n = 0
+    ctx_rules = load_context_rules(MODULE)
     for ev, text in ctx.files():
         rel, name = ev.rel, ev.path.name
+        apply_context_rules(ctx, ctx_rules, ev, text, MODULE)
         if re.fullmatch(r"(docker-)?compose(\.[\w-]+)?\.ya?ml", name):
             compose(ctx, rel, text); n += 1
         elif name.endswith(".conf") or name == "nginx.conf" or "/nginx/" in rel:

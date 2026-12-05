@@ -212,3 +212,17 @@ case("JS-SSRF-002",
 case("PY-SSRF-002",
      {"app/hooks.py": "import requests\ndef notify(account, event):\n    requests.post(account.webhook_url, json=event, timeout=5)\n"},
      {"app/hooks.py": "import requests, ipaddress, socket\nfrom urllib.parse import urlparse\ndef notify(account, event):\n    ip = ipaddress.ip_address(socket.gethostbyname(urlparse(account.webhook_url).hostname))\n    if ip.is_private or ip.is_loopback:\n        return\n    requests.post(account.webhook_url, json=event, timeout=5, allow_redirects=False)\n"})
+
+# ----------------------------------------------------------------- secrets / config
+case("SECRET-CLIENT-002",
+     {"src/components/Chat.tsx": "'use client';\nimport OpenAI from 'openai';\nconst openai = new OpenAI({ apiKey: process.env.NEXT_PUBLIC_OPENAI_KEY, dangerouslyAllowBrowser: true });\n"},
+     {"src/components/Chat.tsx": "'use client';\nexport async function ask(q) { return fetch('/api/chat', { method: 'POST', body: JSON.stringify({ q }) }); }\n"},
+     mode="scan-secrets")
+case("SECRET-LOG-001",
+     {"server/auth.js": "app.post('/login', (req, res) => {\n  console.log('login attempt', req.body.email, req.body.password);\n});\n"},
+     {"server/auth.js": "app.post('/login', (req, res) => {\n  console.log('login attempt', req.body.email);\n  console.log('Invalid password');\n});\n"},
+     mode="scan-secrets")
+case("DEPLOY-SRCMAP-001",
+     {"next.config.js": "module.exports = { productionBrowserSourceMaps: true };\n"},
+     {"next.config.js": "module.exports = { productionBrowserSourceMaps: false };\n"},
+     mode="scan-deployment")

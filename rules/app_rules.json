@@ -1110,6 +1110,67 @@
    "fix": "解析主机名后用 ipaddress 判断 is_private / is_loopback / is_link_local 并拒绝；只允许 https；禁用或重新校验重定向（allow_redirects=False）。",
    "verify": "把回调地址设为 http://127.0.0.1/ 触发，应被拒绝。",
    "status": "Suspected"
+  },
+  {
+   "id": "SECRET-CLIENT-002",
+   "scanner": "secrets",
+   "exts": [
+    "@js"
+   ],
+   "title": "Secret-key API called directly from browser code",
+   "severity": "High",
+   "confidence": "high",
+   "cwe": "CWE-522",
+   "owasp": "A04:2025",
+   "pattern": "dangerouslyAllowBrowser\\s*:\\s*true|new\\s+Stripe\\(\\s*(process\\.env\\.|import\\.meta\\.env\\.)?(NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_)?\\w*(SECRET|SK)\\w*|['\\\"]?(Authorization|x-api-key)['\\\"]?\\s*:\\s*[`'\\\"](Bearer\\s+)?\\$\\{\\s*(import\\.meta\\.env|process\\.env)\\.(NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_)\\w+\\s*\\}",
+   "cause": "浏览器端代码直接带着密钥调用 OpenAI / Stripe 等需要私密密钥的 API（例如 dangerouslyAllowBrowser: true，或把 NEXT_PUBLIC_ / VITE_ 变量放进 Authorization 头）。",
+   "impact": "密钥会出现在每个访客下载的 JS 里，打开开发者工具就能复制，然后被人拿去刷你的额度或操作你的账号。",
+   "fix": "把这类调用挪到服务端接口（API Route / Server Action / 边缘函数），浏览器只调用你自己的接口；立即在供应商后台吊销并更换已经暴露的密钥。",
+   "verify": "生产构建后搜索打包产物（.next/static、dist）中不应出现 sk- / sk_live 等密钥；浏览器网络面板里第三方 API 请求不应带你的私密密钥。",
+   "status": "Suspected"
+  },
+  {
+   "id": "SECRET-LOG-001",
+   "scanner": "secrets",
+   "exts": [
+    "@js",
+    "@py"
+   ],
+   "title": "Passwords / tokens / secrets written to logs",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-532",
+   "owasp": "A09:2025",
+   "pattern": "(console\\.(log|info|debug|warn|error)|logger\\.(info|debug|warn|warning|error|log)|log\\.(info|debug|warn|error)|logging\\.(info|debug|warning|error)|print)\\([^\\n]*(([,+(]\\s*|\\$\\{\\s*|\\{\\s*|%\\s*\\(?)[\\w.\\[\\]'\\\"]*\\b(password|passwd|secret|client_?secret|access_?token|accessToken|refresh_?token|refreshToken|api_?key|apiKey|authorization|card_?number|cardNumber|cvv|otp)\\b\\s*[\\]}),+]|\\b(req\\.(body|headers)|request\\.(headers|json|get_json\\(\\)|form))\\s*\\))",
+   "exclude": "['\\\"][^'\\\"]*\\b(password|token|secret|otp)\\b[^'\\\"]*['\\\"]\\s*\\)\\s*;?\\s*$|\\.length|redact|mask|\\*\\*\\*",
+   "cause": "日志里打印了密码、token、API Key、整份请求体或请求头。",
+   "impact": "日志通常会被同步到第三方平台（Vercel、Sentry、Datadog）并长期保存，看得到日志的人（或日志泄露时）就能拿到用户密码和登录令牌。",
+   "fix": "删除这类日志，或打印前脱敏（只保留后 4 位）；结构化日志配置 redact 字段（pino redact、structlog processor）；不要整体打印 req.body / headers。",
+   "verify": "触发登录 / 支付流程后检查日志，不应出现明文密码、完整 token 或 Authorization 头。",
+   "status": "Suspected"
+  },
+  {
+   "id": "DEPLOY-SRCMAP-001",
+   "scanner": "deployment",
+   "exts": [
+    "@js",
+    ".mjs",
+    ".cjs",
+    ".ts"
+   ],
+   "title": "Production source maps enabled",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-540",
+   "owasp": "A02:2025",
+   "path_include": "(^|/)(next|vite|nuxt|astro|svelte|webpack|rollup|remix|vue)\\.config\\.|(^|/)webpack\\.[\\w.]*\\.(js|ts|cjs|mjs)$",
+   "pattern": "productionBrowserSourceMaps\\s*:\\s*true|sourcemap\\s*:\\s*(true|['\\\"](inline|hidden)?['\\\"])|devtool\\s*:\\s*['\\\"](eval[\\w-]*|(inline-)?source-map|cheap[\\w-]*)['\\\"]|sourceMap\\s*:\\s*true",
+   "exclude": "isDev|NODE_ENV\\s*[!=]==?\\s*['\\\"]development|mode\\s*===?\\s*['\\\"]development|dev\\s*\\?",
+   "cause": "构建配置在生产环境也生成了浏览器可访问的 source map。",
+   "impact": "任何人都能下载 .map 还原出你的完整前端源码（含注释、内部接口、隐藏功能开关、偶尔还有密钥），大大降低找漏洞的难度。",
+   "fix": "生产关闭（Next: productionBrowserSourceMaps: false；Vite: build.sourcemap: false 或 'hidden' 并且不部署 .map）；需要错误追踪时把 source map 只上传到 Sentry 等平台。",
+   "verify": "生产环境访问 https://你的域名/_next/static/.../xxx.js.map 或 /assets/xxx.js.map，应返回 404。",
+   "status": "Suspected"
   }
  ]
 }

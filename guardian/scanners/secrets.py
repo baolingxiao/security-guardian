@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 from ..core import sandbox
-from ..core.context import Context, iter_lines
+from ..core.context import Context, iter_lines, apply_context_rules, load_context_rules
 from ..core.redact import SECRET_PATTERNS, is_placeholder, mask
 
 MODULE = "secrets"
@@ -180,6 +180,7 @@ def scan_git_history(ctx: Context, max_commits: int = 500) -> None:
 
 def run(ctx: Context, git_history: bool = True, exclude: list[str] | None = None) -> None:
     n = 0
+    ctx_rules = load_context_rules(MODULE)
     for ev, text in ctx.files():
         if ev.path.name in SKIP_FILES:
             continue
@@ -187,6 +188,7 @@ def run(ctx: Context, git_history: bool = True, exclude: list[str] | None = None
             continue
         n += 1
         scan_text(ctx, ev.rel, text)
+        apply_context_rules(ctx, ctx_rules, ev, text, MODULE)
     scan_env_files(ctx)
     ctx.result.check("secrets-files", MODULE, "completed", f"{n} text files scanned")
     if git_history:
