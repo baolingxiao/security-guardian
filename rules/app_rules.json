@@ -85,6 +85,140 @@
    "status": "Suspected"
   },
   {
+   "id": "BL-PAY-005",
+   "scanner": "business_logic",
+   "title": "Order quantity from client without range check",
+   "status": "Needs Review",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-1284",
+   "owasp": "A06:2025",
+   "pattern": "\\b(quantity|qty|count)\\s*[:=]\\s*(Number\\(|parseInt\\(|int\\(|parseFloat\\(|float\\()?\\s*(req\\.body|body|request\\.(json|form|data|POST)|params|searchParams\\.get|formData\\.get|data)\\b",
+   "requires": [
+    "stripe|paypal|lemonsqueezy|paddle|checkout|payment|razorpay|alipay|wechatpay|order|cart|credits?|balance|wallet"
+   ],
+   "suppress_file": "(quantity|qty|count)\\s*(<=?|>=?)\\s*\\d|(quantity|qty|count)\\s*(<|>)|\\.(min|max|positive|int)\\(|conint|Field\\([^)]*\\b(ge|gt|le|lt)\\s*=|Min(imum)?Value|Max(imum)?Value|clamp|between",
+   "cause": "订单 / 购物车的数量直接取自请求，同一文件里没看到“必须是 1 到上限之间的整数”的校验。",
+   "impact": "提交负数或小数数量可以让总价变成负数或很小（退款、白嫖），提交超大数量可以耗尽库存或触发溢出。",
+   "fix": "服务端校验：整数、≥1、≤单笔上限（例如 zod: z.number().int().min(1).max(99)），并在库存扣减时再次检查。",
+   "verify": "测试环境提交 quantity = -1、0、1.5、999999，都应被拒绝；正常数量下单成功。"
+  },
+  {
+   "id": "BL-PAY-006",
+   "scanner": "business_logic",
+   "title": "Price / plan / currency chosen by client",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-602",
+   "owasp": "A06:2025",
+   "pattern": "\\b(price(_?id|Id)?|plan(_?id|Id)?|currency|tier|discount|unit_amount)\\s*[:=]\\s*(req\\.body|body|request\\.(json|form|data|POST)|params|searchParams\\.get|formData\\.get|data)\\b[\\.\\[]?['\\\"]?(price|plan|currency|tier|discount|amount)",
+   "requires": [
+    "stripe|paypal|lemonsqueezy|paddle|checkout|payment|razorpay|subscription"
+   ],
+   "suppress_file": "ALLOWED_(PRICES|PLANS|CURRENCIES)|allowed(Prices|Plans|PriceIds)|PRICE_IDS|PLANS\\s*\\[|PLANS\\.(get|has)|priceMap|PRICE_MAP|\\.includes\\(\\s*(price|plan)|in\\s+(ALLOWED|PLANS|PRICES)|z\\.enum\\(|Literal\\[",
+   "cause": "下单时价格 ID、套餐、币种或折扣直接取自请求，没看到和服务端白名单比对。",
+   "impact": "攻击者把 price_id 换成更便宜的价格（例如测试价、旧价、月付当年付），或把币种换成低价币种，以低价买到高价商品 / 套餐。",
+   "fix": "客户端只传商品 / 套餐的内部标识，服务端用白名单映射到真正的 Stripe Price ID、金额和币种。",
+   "verify": "在测试模式中把请求里的 priceId 换成另一个更便宜的 price，应被拒绝。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-PAY-007",
+   "scanner": "business_logic",
+   "title": "Entitlement granted on success_url / redirect page",
+   "severity": "Critical",
+   "confidence": "medium",
+   "cwe": "CWE-840",
+   "owasp": "A06:2025",
+   "pattern": "(session_id|sessionId|payment_intent|paymentId|orderId|order_id)[^\\n]{0,80}(searchParams|query|request\\.args|req\\.query|params)|(searchParams|query|request\\.args|req\\.query)[^\\n]{0,40}(session_id|payment_intent|paymentId|success)",
+   "requires": [
+    "(is_?pro|isPremium|premium|plan\\s*[:=]|subscription|credits?\\s*[:+]=|credits?\\s*:\\s*|paid\\s*[:=]\\s*(true|True)|status\\s*[:=]\\s*['\\\"](paid|active|completed))"
+   ],
+   "path_include": "success|thank|complete|return|callback|confirm",
+   "suppress_file": "checkout\\.sessions\\.retrieve|sessions\\.retrieve|paymentIntents\\.retrieve|PaymentIntent\\.retrieve|checkout\\.Session\\.retrieve|payment_status\\s*===?\\s*['\\\"]paid|verify_?payment|capture\\(|orders\\.get\\(",
+   "cause": "支付完成后的跳转页面（success_url / 返回页）根据 URL 里的参数给用户开通权益，没有向支付平台查询这笔支付是否真的成功。",
+   "impact": "不付钱直接访问 /success?session_id=任意值 就能开通会员、加积分。",
+   "fix": "只在已验签的 webhook（checkout.session.completed 等）里开通权益；跳转页最多展示状态。若必须在跳转页处理，先 stripe.checkout.sessions.retrieve(id) 并确认 payment_status === 'paid' 且属于当前用户，且只处理一次。",
+   "verify": "未支付时直接访问成功页 URL（随便填 session_id），账号权益不应变化。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-PAY-008",
+   "scanner": "business_logic",
+   "title": "Refund/cancel/dispute events not handled (entitlement not revoked)",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "low",
+   "cwe": "CWE-840",
+   "owasp": "A06:2025",
+   "max_per_file": 1,
+   "pattern": "checkout\\.session\\.completed|invoice\\.(paid|payment_succeeded)|payment_intent\\.succeeded|customer\\.subscription\\.created",
+   "suppress_file": "charge\\.refunded|refund|charge\\.dispute|customer\\.subscription\\.(deleted|updated)|subscription_deleted|invoice\\.payment_failed|canceled|cancelled|revoke",
+   "cause": "Webhook 只处理“支付成功”事件，没看到对退款、争议（拒付）、订阅取消 / 续费失败的处理。",
+   "impact": "用户付款 → 开通 → 申请退款或信用卡拒付后，权益仍然保留；订阅到期不续费也一直能用。",
+   "fix": "订阅 customer.subscription.deleted / updated、invoice.payment_failed、charge.refunded、charge.dispute.created，并据此回收权益；积分类商品退款时扣回。",
+   "verify": "Stripe CLI: stripe trigger charge.refunded / customer.subscription.deleted，确认测试账号权益被回收。"
+  },
+  {
+   "id": "BL-COUPON-001",
+   "scanner": "business_logic",
+   "title": "Coupon / promo code redeemed without usage limit or single-use check",
+   "status": "Needs Review",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-837",
+   "owasp": "A06:2025",
+   "pattern": "\\b(coupon|promo|voucher|discount_?code|gift_?card|redeem)\\w*\\s*[:=(]",
+   "requires": [
+    "redeem|apply|discount|coupon|promo|voucher"
+   ],
+   "suppress_file": "max_?(uses|redemptions)|maxRedemptions|usage_?limit|times_?redeemed|used_?count|usedCount|redeemed_?at|redemptions?\\b|one_?per_?user|already_?(used|redeemed)|\\bunique\\s*\\(|@@unique|unique\\s*:\\s*true|unique=True|promotionCodes|promotion_code|allow_promotion_codes|coupons\\.retrieve",
+   "path_exclude": "(^|/)(components|ui)/",
+   "cause": "代码处理优惠券 / 兑换码，但没看到使用次数上限、每人一次、已兑换记录或数据库唯一约束。",
+   "impact": "同一张券被无限次使用、被多人共享，或通过并发请求重复兑换（与竞态条件叠加）。",
+   "fix": "券表记录 max_redemptions 与已用次数；兑换记录表加 UNIQUE(coupon_id, user_id)；在同一事务中检查并扣减（UPDATE ... SET used = used + 1 WHERE used < max）。或直接用 Stripe Promotion Codes 的限制。",
+   "verify": "同一账号连续兑换两次同一张一次性券，第二次应失败；用两个账号测试“每券限用 N 次”。"
+  },
+  {
+   "id": "BL-RACE-001",
+   "scanner": "business_logic",
+   "title": "Read-then-write on balance/stock/credits without transaction or lock (race condition)",
+   "status": "Needs Review",
+   "severity": "High",
+   "confidence": "low",
+   "cwe": "CWE-362",
+   "owasp": "A06:2025",
+   "requires": [
+    "\\.save\\(|\\.update\\(|\\.commit\\(|\\.put\\(|\\.set\\(|UPDATE\\s|updateOne|\\.upsert\\("
+   ],
+   "pattern": "\\b(balance|credits?|stock|inventory|quantity|remaining|points|quota|seats)\\s*(-=|\\+=|=\\s*\\w+(\\.\\w+)*\\.(balance|credits?|stock|inventory|remaining|points|quota|seats)\\s*[-+])",
+   "suppress_file": "\\$transaction|transaction\\(|\\.transaction\\b|atomic\\(|select_for_update|FOR UPDATE|\\{\\s*decrement\\s*:|\\{\\s*increment\\s*:|\\$inc\\b|F\\(\\s*['\\\"]|\\.decrement\\(|\\.increment\\(|\\bincrby\\b|\\bdecrby\\b|rpc\\(|WATCH|optimistic|version\\s*[:=]|advisory_lock|redlock|mutex|Lock\\(\\)",
+   "cause": "余额 / 库存 / 积分是先读出来、在代码里加减、再写回去，没看到事务、行锁或原子增减。",
+   "impact": "攻击者同时发出几十个请求（同一张券、同一笔余额），每个请求都读到旧值，结果超额消费、超卖、积分被刷。",
+   "fix": "用数据库原子操作：UPDATE accounts SET balance = balance - $1 WHERE id = $2 AND balance >= $1；或 Prisma { decrement }、Django F() + select_for_update、事务 + 行锁。",
+   "verify": "静态无法确认竞态是否真实存在，见「人工核查清单」MANUAL-RACE：在测试环境用并发脚本对同一资源同时发 20 个请求，结果应与串行一致。"
+  },
+  {
+   "id": "BL-REFERRAL-001",
+   "scanner": "business_logic",
+   "title": "Referral / invite reward without self-referral or abuse checks",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "low",
+   "cwe": "CWE-840",
+   "owasp": "A06:2025",
+   "max_per_file": 1,
+   "pattern": "\\b(referr\\w*|invite\\w*|affiliate)\\b[^\\n]{0,60}\\b(reward|bonus|credits?|points|commission)\\b|\\b(reward|bonus|credits?|points)\\b[^\\n]{0,60}\\b(referr\\w*|invite\\w*)\\b",
+   "requires": [
+    "referral|referrer|invite_?code|inviteCode|ref_?code|refCode|affiliate"
+   ],
+   "suppress_file": "self[-_ ]?refer|referrer_?id\\s*(!==?|==)\\s*\\w*user|referrerId\\s*!==|===?\\s*referrerId|same_?(ip|device)|fingerprint|email_?verified|emailVerified|phone_?verified|after\\s+first\\s+(payment|purchase)|first_?purchase|pending_?reward|fraud",
+   "cause": "邀请 / 推荐奖励发放逻辑里没看到防自邀、要求被邀请人完成验证或首单、或防刷检查。",
+   "impact": "用一次性邮箱批量注册给自己刷邀请奖励，积分 / 余额 / 佣金被薅空。",
+   "fix": "禁止邀请自己（同一用户、同一设备 / 支付方式）；被邀请人完成邮箱 / 手机验证或首单后再发放；设每人奖励上限；对异常增长报警。",
+   "verify": "用自己的邀请码注册新账号（同设备、未验证邮箱），不应立即得到奖励。"
+  },
+  {
    "id": "AUTH-OTP-001",
    "scanner": "business_logic",
    "title": "OTP / verification code generated with insecure randomness",
@@ -159,7 +293,7 @@
    "confidence": "medium",
    "cwe": "CWE-204",
    "owasp": "A07:2025",
-   "pattern": "['\\\"`][^'\\\"`\\n]{0,30}(no\\s+such\\s+(user|account)|\\b(user|account|email|username)\\s+(was\\s+|is\\s+)?(not found|does not exist|doesn't exist|not registered)|(用户|账号|邮箱)(不存在|未注册))",
+   "pattern": "['\\\"`][^'\\\"`\\n]{0,30}(no\\s+such\\s+(user|account)['\\\"`.!]|\\b(user|account|email|username)\\s+(was\\s+|is\\s+)?(not found|does not exist|doesn't exist|not registered)|(用户|账号|邮箱)(不存在|未注册))",
    "requires": [
     "password|login|signin|sign_in|forgot|reset|密码|登录"
    ],

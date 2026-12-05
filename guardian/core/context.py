@@ -210,6 +210,7 @@ def load_context_rules(scanner: str) -> list[dict]:
 
 _RULE_CACHE: dict = {}
 DEFAULT_PATH_EXCLUDE = re.compile(r"(^|/)(tests?|__tests__|spec|__mocks__|fixtures?|e2e|cypress|node_modules)/|\.(test|spec|stories)\.[jt]sx?$|\.d\.ts$|_test\.py$|(^|/)test_[^/]*\.py$")
+GENERATED_PATH = re.compile(r"\.min\.(js|mjs|cjs)$|\.bundled?\.m?js$|(^|/)(dist|build|out|\.next|\.nuxt|\.output|vendor|coverage)/|-[A-Z0-9]{8}\.m?js$")
 COMMENT_LINE = re.compile(r"^\s*(#|//|/\*|\*|--\s|<!--)")
 
 
@@ -220,6 +221,8 @@ def apply_context_rules(ctx: Context, rules: list[dict], ev: WalkEvent, text: st
     n = 0
     for r in rules:
         if r["_exts"] and not low.endswith(r["_exts"]):
+            continue
+        if GENERATED_PATH.search(rel):
             continue
         if not r.get("include_tests") and DEFAULT_PATH_EXCLUDE.search(rel):
             continue
@@ -233,7 +236,7 @@ def apply_context_rules(ctx: Context, rules: list[dict], ev: WalkEvent, text: st
             continue
         count = 0
         for lineno, line in iter_lines(text):
-            if not r["_re"].search(line) or COMMENT_LINE.match(line):
+            if len(line) > 1500 or not r["_re"].search(line) or COMMENT_LINE.match(line):
                 continue
             if "_exclude" in r and r["_exclude"].search(line):
                 continue

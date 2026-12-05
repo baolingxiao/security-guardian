@@ -77,3 +77,26 @@ case("AUTH-CSRF-001",
 case("AUTH-SEED-001",
      {"prisma/seed.ts": "await prisma.user.create({ data: { email: 'admin@x.com', role: 'admin', password: await hash('admin123') } });\n"},
      {"prisma/seed.ts": "await prisma.user.create({ data: { email: 'admin@x.com', role: 'admin', password: await hash(process.env.ADMIN_PASSWORD) } });\n"})
+
+# ----------------------------------------------------------------- payments / race / coupon / referral
+case("BL-PAY-005",
+     {"api/cart.js": "// stripe checkout\nconst quantity = Number(req.body.quantity);\nconst total = product.price * quantity;\n"},
+     {"api/cart.js": "// stripe checkout\nconst quantity = Number(req.body.quantity);\nif (!Number.isInteger(quantity) || quantity < 1 || quantity > 99) return res.status(400).end();\n"})
+case("BL-PAY-006",
+     {"api/checkout.js": "const session = await stripe.checkout.sessions.create({\n  line_items: [{ price: req.body.priceId, quantity: 1 }],\n});\nconst priceId = req.body.priceId;\n"},
+     {"api/checkout.js": "const PRICE_IDS = { pro: process.env.PRICE_PRO };\nconst priceId = req.body.priceId;\nif (!Object.values(PRICE_IDS).includes(priceId)) throw new Error('bad');\nconst session = await stripe.checkout.sessions.create({ line_items: [{ price: priceId, quantity: 1 }] });\n"})
+case("BL-PAY-007",
+     {"app/success/page.tsx": "export default async function Page({ searchParams }) {\n  const id = searchParams.session_id;\n  await db.user.update({ where: { id: me.id }, data: { isPro: true } });\n}\n"},
+     {"app/success/page.tsx": "export default async function Page({ searchParams }) {\n  const id = searchParams.session_id;\n  const s = await stripe.checkout.sessions.retrieve(id);\n  if (s.payment_status === 'paid') await db.user.update({ where: { id: me.id }, data: { isPro: true } });\n}\n"})
+case("BL-PAY-008",
+     {"api/webhook.js": "const event = stripe.webhooks.constructEvent(raw, sig, whsec);\nif (event.type === 'checkout.session.completed') await grant(event.id);\n"},
+     {"api/webhook.js": "const event = stripe.webhooks.constructEvent(raw, sig, whsec);\nif (event.type === 'checkout.session.completed') await grant(event.id);\nif (event.type === 'customer.subscription.deleted') await revoke(event.id);\n"})
+case("BL-COUPON-001",
+     {"api/coupon.js": "export async function applyCoupon(code, user) {\n  const coupon = await db.coupon.findUnique({ where: { code } });\n  await db.order.update({ data: { discount: coupon.percent } });\n}\n"},
+     {"api/coupon.js": "export async function applyCoupon(code, user) {\n  const coupon = await db.coupon.findUnique({ where: { code } });\n  if (coupon.timesRedeemed >= coupon.maxRedemptions) throw new Error('used up');\n  await db.order.update({ data: { discount: coupon.percent } });\n}\n"})
+case("BL-RACE-001",
+     {"api/spend.py": "def spend(user, amount):\n    acct = Account.objects.get(user=user)\n    acct.balance -= amount\n    acct.save()\n"},
+     {"api/spend.py": "from django.db import transaction\ndef spend(user, amount):\n    with transaction.atomic():\n        acct = Account.objects.select_for_update().get(user=user)\n        acct.balance -= amount\n        acct.save()\n"})
+case("BL-REFERRAL-001",
+     {"api/signup.js": "if (req.body.referrerCode) {\n  const ref = await findByCode(req.body.referrerCode);\n  await addCredits(ref.id, 100); // referral reward\n}\n"},
+     {"api/signup.js": "if (req.body.referrerCode) {\n  const ref = await findByCode(req.body.referrerCode);\n  if (ref.id !== newUser.id && newUser.emailVerified) await addCredits(ref.id, 100); // referral reward\n}\n"})
