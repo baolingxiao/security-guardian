@@ -519,6 +519,158 @@
    "fix": "管理员密码从环境变量读取或首次启动时随机生成并只显示一次；生产环境不跑演示种子；上线前确认默认账号已删除或改密。",
    "verify": "在生产（或预发布）环境用默认账号密码登录，应失败。",
    "status": "Suspected"
+  },
+  {
+   "id": "BL-TENANT-001",
+   "scanner": "business_logic",
+   "title": "Multi-tenant app looks up records by id without tenant filter",
+   "status": "Needs Review",
+   "severity": "High",
+   "confidence": "low",
+   "cwe": "CWE-639",
+   "owasp": "A01:2025",
+   "window": 4,
+   "max_per_file": 2,
+   "pattern": "find(Unique|First|One)(OrThrow)?\\(\\s*\\{\\s*where\\s*:\\s*\\{\\s*id\\s*(:|\\})|findById\\(|findByPk\\(|\\.get\\(\\s*(pk|id)\\s*=|get_object_or_404\\(\\s*\\w+\\s*,\\s*(pk|id)\\s*=|\\.eq\\(\\s*['\\\"]id['\\\"]|WHERE\\s+id\\s*=\\s*(\\$1|\\?|%s|:id)\\s*['\\\"`]?\\s*[,)]",
+   "requires": [
+    "tenant_?id|tenantId|org(anization)?_?id|orgId|organizationId|workspace_?id|workspaceId|team_?id|teamId|account_?id|accountId",
+    "req\\.|request\\.|params|searchParams|ctx\\.|event\\."
+   ],
+   "suppress_window": "tenant_?id|tenantId|org(anization)?_?id|orgId|organizationId|workspace_?id|workspaceId|team_?id|teamId|account_?id|accountId|req\\.user|request\\.user|current_?user|session\\.user|auth\\.uid|user_?id|userId|owner",
+   "suppress_file": "enable\\s+row\\s+level\\s+security|withTenant|tenantScope|TenantManager|set_config\\(\\s*'app\\.(tenant|org)",
+   "cause": "项目里有租户 / 组织 / 工作区的概念，但这里按 id 查记录时，附近几行没有出现租户或当前用户条件。",
+   "impact": "A 公司的用户把 URL 里的 id 换成 B 公司的记录 id，就能读取或修改 B 公司的数据（跨租户越权）。",
+   "fix": "所有查询都同时带上 tenant_id（来自登录态，不来自请求参数），例如 where: { id, orgId: session.orgId }；或用数据库 RLS / 统一的租户作用域封装。",
+   "verify": "用两个不同组织的测试账号：A 登录后请求 B 的资源 id，应返回 404/403。"
+  },
+  {
+   "id": "BL-EXPOSE-001",
+   "scanner": "business_logic",
+   "title": "Whole user/account record returned to client (over-exposure)",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "low",
+   "cwe": "CWE-213",
+   "owasp": "A01:2025",
+   "pattern": "(res\\.(json|send)|NextResponse\\.json|Response\\.json|jsonify)\\(\\s*(\\{\\s*)?(user|users|account|accounts|profile|profiles|member|members|customer|customers)\\s*(\\}\\s*)?[,)]|\\.from\\(\\s*['\\\"](users|profiles|accounts|customers|members)['\\\"]\\s*\\)\\s*\\.select\\(\\s*(['\\\"]\\*['\\\"])?\\s*\\)",
+   "suppress_file": "select\\s*:\\s*\\{|omit\\s*:|exclude\\s*:|toJSON|serializ|Serializer|DTO|toPublic|publicUser|sanitizeUser|pick\\(|delete\\s+\\w+\\.(password|hash)|response_model|UserOut|UserPublic|\\.select\\(\\s*['\\\"][a-z_, ]+['\\\"]\\s*\\)|-password|attributes\\s*:\\s*\\{\\s*exclude",
+   "cause": "接口把数据库里的整条用户 / 账号记录直接返回给前端，没有挑选字段。",
+   "impact": "密码哈希、手机号、邮箱、内部角色、支付 ID、重置令牌等字段会出现在浏览器网络面板里，被任何能调用接口的人看到。",
+   "fix": "只返回前端需要的字段：Prisma select / Sequelize attributes / Pydantic response_model / 手写 toPublicUser()。Supabase 查询列出具体列名而不是 *。",
+   "verify": "打开浏览器开发者工具查看该接口响应，不应出现 password、hash、token、内部 role 等字段。"
+  },
+  {
+   "id": "BL-PAGE-001",
+   "scanner": "business_logic",
+   "title": "Client-controlled page size without upper bound",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-770",
+   "owasp": "A06:2025",
+   "pattern": "\\b(limit|take|per_?page|perPage|page_?size|pageSize|size)\\s*[:=]\\s*(Number\\(|parseInt\\(|int\\(|\\+)?\\s*(req\\.query|request\\.args|request\\.GET|request\\.query_params|searchParams\\.get\\(|query|params)\\.?\\[?\\(?['\\\"]?(limit|take|per_?page|perPage|page_?size|pageSize|size)",
+   "suppress_file": "Math\\.min\\(|\\bmin\\(\\s*\\w*(limit|size|take)|\\.max\\(\\d+\\)|\\ble\\s*=\\s*\\d+|MAX_(LIMIT|PAGE|PAGE_SIZE|SIZE)|maxLimit|clamp|max_page_size|max_limit",
+   "cause": "分页的 limit / page_size 直接取自请求参数，没看到上限（例如最多 100）。",
+   "impact": "一个 ?limit=10000000 的请求就能一次拖走整张表（数据泄露 + 数据库 / 内存被打满）。",
+   "fix": "limit = Math.min(Number(q.limit) || 20, 100)；FastAPI: Query(20, le=100)；DRF 设置 max_page_size。",
+   "verify": "请求 ?limit=100000，返回条数应不超过上限。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-PAGE-002",
+   "scanner": "business_logic",
+   "title": "List endpoint returns all rows (no pagination)",
+   "status": "Needs Review",
+   "severity": "Low",
+   "confidence": "low",
+   "cwe": "CWE-770",
+   "owasp": "A06:2025",
+   "window": 3,
+   "pattern": "\\.findMany\\(\\s*\\)|\\.findAll\\(\\s*\\)|\\.find\\(\\s*\\{\\s*\\}\\s*\\)|objects\\.all\\(\\)\\s*$|\\.select\\(\\s*['\\\"]\\*['\\\"]\\s*\\)\\s*;?\\s*$",
+   "requires": [
+    "export\\s+(async\\s+)?function\\s+GET|\\.get\\s*\\(\\s*['\\\"`]/|@(app|router)\\.get\\(|def\\s+list"
+   ],
+   "suppress_window": "take|limit|range\\(|paginat|per_page|cursor|skip|offset|\\[:\\d+\\]",
+   "cause": "列表接口查询整张表，没有分页或条数限制。",
+   "impact": "数据量增长后接口变慢甚至超时；也方便别人一次性抓取全部数据。",
+   "fix": "加分页（take/skip、cursor、range），设置默认与最大条数。",
+   "verify": "确认接口在大数据量下只返回一页数据。"
+  },
+  {
+   "id": "BL-CRON-001",
+   "scanner": "business_logic",
+   "title": "Cron / job endpoint callable without secret",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-306",
+   "owasp": "A01:2025",
+   "variants": [
+    {
+     "pattern": "export\\s+(async\\s+)?function\\s+(GET|POST)\\b|export\\s+default\\s+(async\\s+)?function",
+     "path_include": "(^|/)(cron|jobs|tasks|scheduled)(/|\\.|$)"
+    },
+    {
+     "pattern": "\\.(get|post|all)\\s*\\(\\s*['\\\"`][^'\\\"`]*/(cron|jobs?|tasks?/run|scheduled)\\b"
+    }
+   ],
+   "pattern": "(?!)",
+   "suppress_file": "CRON_SECRET|cron_secret|authorization|x-cron|verifySignature|Receiver|qstash|x-vercel-cron|isCron|X-Appengine-Cron|OIDC|oidc|requireAdmin|isAdmin|api_?key|x-api-key|timingSafeEqual|compare_digest",
+   "cause": "定时任务 / 后台任务接口是普通的 HTTP 接口，但没看到校验 CRON_SECRET、签名或管理员身份。",
+   "impact": "任何人都能反复触发：批量发邮件 / 短信（花钱、被拉黑）、重复结算、清理数据、耗尽 AI 额度。",
+   "fix": "校验 Authorization: Bearer ${CRON_SECRET}（Vercel Cron 会自动带）或 QStash / Cloud Scheduler 的签名，失败返回 401。",
+   "verify": "不带密钥直接请求该接口，应返回 401。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-MASS-002",
+   "scanner": "business_logic",
+   "title": "Authorization based on Supabase user_metadata (user-editable)",
+   "severity": "High",
+   "confidence": "high",
+   "cwe": "CWE-269",
+   "owasp": "A01:2025",
+   "exts": [
+    "@js",
+    "@py",
+    "@sql"
+   ],
+   "pattern": "user_metadata\\??\\.(role|is_?admin|isAdmin|admin|plan|tier|permissions?|credits?|subscription)\\b|user_metadata\\s*->>?\\s*'(role|is_admin|admin|plan|tier)'|raw_user_meta_data\\s*->>?\\s*'(role|is_admin|admin|plan|tier)'|user_metadata\\[['\\\"](role|is_admin|plan|tier)['\\\"]\\]",
+   "cause": "用 Supabase 的 user_metadata（raw_user_meta_data）判断角色 / 套餐。这个字段用户自己就能改：supabase.auth.updateUser({ data: { role: 'admin' } })。",
+   "impact": "任何注册用户都能把自己改成管理员或付费用户；如果 RLS 策略也读这个字段，数据库权限一并失守。",
+   "fix": "角色和套餐放在 app_metadata（只有 service_role 能写）或单独的、用户无写权限的表里；RLS 用 auth.jwt() -> 'app_metadata' ->> 'role'。",
+   "verify": "用普通账号调用 auth.updateUser({ data: { role: 'admin' } }) 后刷新，应用不应给出管理员权限。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-GQL-001",
+   "scanner": "business_logic",
+   "title": "GraphQL server without depth/complexity limits",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-770",
+   "owasp": "A06:2025",
+   "pattern": "new\\s+ApolloServer\\(|createYoga\\(|graphqlHTTP\\(|GraphQLModule\\.forRoot|strawberry\\.Schema\\(|graphene\\.Schema\\(|mercurius|createHandler\\(\\s*\\{\\s*schema",
+   "suppress_file": "depthLimit|depth_limit|graphql-depth-limit|ComplexityLimit|costAnalysis|complexity|maxDepth|QueryDepthLimiter|MaxTokensLimiter|graphql-armor|persistedQueries|max_depth",
+   "cause": "GraphQL 服务没有配置查询深度 / 复杂度限制。",
+   "impact": "一个嵌套很深的查询（friends{friends{friends...}}）或大量别名就能让数据库和服务器卡死（拒绝服务），也方便批量爬数据。",
+   "fix": "加 graphql-depth-limit / @escape.tech/graphql-armor（Apollo、Yoga），Strawberry 用 QueryDepthLimiter；生产只允许持久化查询更好。",
+   "verify": "发送深度超过上限（如 15 层）的查询，应返回错误而不是执行。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-GQL-002",
+   "scanner": "business_logic",
+   "title": "GraphQL introspection / playground explicitly enabled",
+   "status": "Needs Review",
+   "severity": "Low",
+   "confidence": "medium",
+   "cwe": "CWE-200",
+   "owasp": "A02:2025",
+   "pattern": "introspection\\s*:\\s*true|graphiql\\s*:\\s*true|playground\\s*:\\s*true|graphql_ide\\s*=\\s*['\\\"]",
+   "exclude": "NODE_ENV|development|isDev|DEBUG",
+   "cause": "GraphQL 自省 / 调试界面被显式开启，且没有按环境区分。",
+   "impact": "攻击者可以拿到完整的接口和字段清单（包括你以为“没人知道”的管理接口），快速找到越权点。",
+   "fix": "introspection: process.env.NODE_ENV !== 'production'；生产关闭 playground / graphiql。",
+   "verify": "对生产地址发送 {__schema{types{name}}}，应被拒绝。"
   }
  ]
 }

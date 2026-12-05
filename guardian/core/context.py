@@ -189,7 +189,12 @@ def load_context_rules(scanner: str) -> list[dict]:
         return cache
     data = json.loads((RULES_DIR / "app_rules.json").read_text(encoding="utf-8"))
     out = []
+    expanded = []
     for r in data["rules"]:
+        # "variants": same rule id, alternative (pattern, path_include, ...) combinations
+        for v in r.get("variants") or [{}]:
+            expanded.append({**{k: x for k, x in r.items() if k != "variants"}, **v})
+    for r in expanded:
         if r["scanner"] != scanner:
             continue
         r = dict(r)

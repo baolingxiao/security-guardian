@@ -100,3 +100,45 @@ case("BL-RACE-001",
 case("BL-REFERRAL-001",
      {"api/signup.js": "if (req.body.referrerCode) {\n  const ref = await findByCode(req.body.referrerCode);\n  await addCredits(ref.id, 100); // referral reward\n}\n"},
      {"api/signup.js": "if (req.body.referrerCode) {\n  const ref = await findByCode(req.body.referrerCode);\n  if (ref.id !== newUser.id && newUser.emailVerified) await addCredits(ref.id, 100); // referral reward\n}\n"})
+
+# ----------------------------------------------------------------- permissions / multi-tenant / Supabase / Firebase / GraphQL / cron
+case("BL-TENANT-001",
+     {"app/api/invoices/[id]/route.ts": "export async function GET(req, { params }) {\n  const inv = await prisma.invoice.findUnique({ where: { id: params.id } });\n  return Response.json(inv);\n}\n\n\n\n\n\nexport const scope = 'orgId';\n"},
+     {"app/api/invoices/[id]/route.ts": "// org_id scoped app\nexport async function GET(req, { params }) {\n  const s = await auth();\n  const inv = await prisma.invoice.findFirst({ where: { id: params.id, orgId: s.orgId } });\n  return Response.json(inv);\n}\n"})
+case("BL-EXPOSE-001",
+     {"api/me.js": "app.get('/api/me', auth, async (req, res) => {\n  const user = await db.user.findUnique({ where: { id: req.user.id } });\n  res.json(user);\n});\n"},
+     {"api/me.js": "app.get('/api/me', auth, async (req, res) => {\n  const user = await db.user.findUnique({ where: { id: req.user.id }, select: { id: true, name: true } });\n  res.json(user);\n});\n"})
+case("BL-PAGE-001",
+     {"api/list.js": "const limit = Number(req.query.limit);\nconst rows = await db.post.findMany({ take: limit });\n"},
+     {"api/list.js": "const limit = Math.min(Number(req.query.limit) || 20, 100);\nconst rows = await db.post.findMany({ take: limit });\n"})
+case("BL-PAGE-002",
+     {"app/api/posts/route.ts": "export async function GET() {\n  const rows = await prisma.post.findMany();\n  return Response.json(rows);\n}\n"},
+     {"app/api/posts/route.ts": "export async function GET() {\n  const rows = await prisma.post.findMany({ take: 50 });\n  return Response.json(rows);\n}\n"})
+case("BL-CRON-001",
+     {"app/api/cron/digest/route.ts": "export async function GET() {\n  await sendDigestEmails();\n  return Response.json({ ok: true });\n}\n"},
+     {"app/api/cron/digest/route.ts": "export async function GET(req) {\n  if (req.headers.get('authorization') !== `Bearer ${process.env.CRON_SECRET}`) return new Response('no', { status: 401 });\n  await sendDigestEmails();\n}\n"})
+case("BL-MASS-002",
+     {"lib/guard.ts": "const { data } = await supabase.auth.getUser();\nif (data.user.user_metadata.role === 'admin') showAdmin();\n"},
+     {"lib/guard.ts": "const { data } = await supabase.auth.getUser();\nif (data.user.app_metadata.role === 'admin') showAdmin();\n"})
+case("BL-GQL-001",
+     {"server/gql.js": "const server = new ApolloServer({ typeDefs, resolvers });\n"},
+     {"server/gql.js": "import depthLimit from 'graphql-depth-limit';\nconst server = new ApolloServer({ typeDefs, resolvers, validationRules: [depthLimit(8)] });\n"})
+case("BL-GQL-002",
+     {"server/gql.js": "const server = new ApolloServer({ typeDefs, resolvers, introspection: true });\n"},
+     {"server/gql.js": "const server = new ApolloServer({ typeDefs, resolvers, introspection: process.env.NODE_ENV !== 'production' });\n"})
+PROFILES = "create table public.profiles (\n  id uuid primary key,\n  name text,\n  role text default 'user',\n  credits int default 0\n);\nalter table public.profiles enable row level security;\n"
+case("BL-RLS-003",
+     {"supabase/migrations/001.sql": PROFILES + "create policy \"own update\" on public.profiles for update using (auth.uid() = id);\n"},
+     {"supabase/migrations/001.sql": PROFILES + "create policy \"own update\" on public.profiles for update using (auth.uid() = id);\nrevoke update on public.profiles from authenticated;\ngrant update (name) on public.profiles to authenticated;\n"})
+case("BL-STORAGE-001",
+     {"supabase/migrations/002.sql": "insert into storage.buckets (id, name, public) values ('contracts', 'contracts', true);\n"},
+     {"supabase/migrations/002.sql": "insert into storage.buckets (id, name, public) values ('contracts', 'contracts', false);\n"})
+case("BL-STORAGE-002",
+     {"supabase/migrations/003.sql": "create policy \"upload\" on storage.objects for insert to authenticated with check (bucket_id = 'avatars');\n"},
+     {"supabase/migrations/003.sql": "create policy \"upload\" on storage.objects for insert to authenticated with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);\n"})
+case("BL-RPC-001",
+     {"supabase/migrations/004.sql": "create or replace function public.add_credits(uid uuid, n int) returns void\nlanguage plpgsql security definer set search_path = '' as $$\nbegin\n  update public.profiles set credits = credits + n where id = uid;\nend;\n$$;\n"},
+     {"supabase/migrations/004.sql": "create or replace function public.add_credits(n int) returns void\nlanguage plpgsql security definer set search_path = '' as $$\nbegin\n  update public.profiles set credits = credits + n where id = auth.uid();\nend;\n$$;\n"})
+case("BL-FIREBASE-004",
+     {"firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /users/{userId} {\n      allow read: if request.auth.uid == userId;\n      allow update: if request.auth.uid == userId;\n    }\n  }\n}\n// fields: name, role, credits\n"},
+     {"firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /users/{userId} {\n      allow update: if request.auth.uid == userId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);\n    }\n  }\n}\n// fields: name, role, credits\n"})

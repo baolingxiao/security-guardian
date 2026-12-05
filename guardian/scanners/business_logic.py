@@ -199,6 +199,79 @@ def check_supabase_sql(ctx: Context, rel: str, text: str) -> None:
                 impact="Data tampering.", recommendation="Revoke; rely on authenticated role + RLS.")
 
 
+SENSITIVE_COLS = re.compile(r"\b(role|roles|is_?admin|admin|is_?staff|is_?superuser|permissions?|plan|tier|subscription_?\w*|credits?|balance|"
+                            r"points|is_?verified|verified|stripe_\w+|tenant_id|org_id|organization_id|is_?pro|is_?premium)\b")
+
+
+def collect_sql_tables(text: str, into: dict) -> None:
+    """table -> set(sensitive column names), from CREATE TABLE / ALTER TABLE ADD COLUMN (all migrations)."""
+    low = text.lower()
+    for m in re.finditer(r"create\s+table\s+(?:if\s+not\s+exists\s+)?(?:\"?public\"?\.)?\"?([a-z_][a-z0-9_]*)\"?\s*\((.*?)\)\s*;", low, re.S):
+        cols = {c.group(1) for c in re.finditer(r"(?:^|,)\s*\"?([a-z_][a-z0-9_]*)\"?\s+[a-z]", m.group(2), re.M)}
+        into.setdefault(m.group(1), set()).update(c for c in cols if SENSITIVE_COLS.fullmatch(c))
+    for m in re.finditer(r"alter\s+table\s+(?:\"?public\"?\.)?\"?([a-z_0-9]+)\"?\s+add\s+column\s+(?:if\s+not\s+exists\s+)?\"?([a-z_0-9]+)", low):
+        if SENSITIVE_COLS.fullmatch(m.group(2)):
+            into.setdefault(m.group(1), set()).add(m.group(2))
+
+
+def check_supabase_policies(ctx: Context, rel: str, text: str) -> None:
+    """BL-RLS-003 / BL-STORAGE-001/002 / BL-RPC-001 - statement-level checks over a .sql file."""
+    low = re.sub(r"--[^\n]*", "", text.lower())
+    tables: dict = ctx.options.get("_sql_tables", {})
+    all_sql: str = ctx.options.get("_sql_all", low)
+    for m in re.finditer(r"create\s+policy\s+\"?([^\"\n]+?)\"?\s+on\s+(?:\"?public\"?\.)?\"?([a-z_0-9]+)\"?(.*?);", low, re.S):
+        name, table, body = m.group(1), m.group(2), m.group(3)
+        if not re.search(r"for\s+(update|all)\b", body) or re.search(r"using\s*\(\s*true\s*\)", body):
+            continue  # BL-RLS-002 already reports literal true
+        sens = sorted(tables.get(table, ()))
+        if not sens:
+            continue
+        guarded = re.search(rf"revoke\s+update\s*(\([^)]*\))?\s+on\s+(table\s+)?(\"?public\"?\.)?\"?{table}\"?\s+from\s+(authenticated|anon|public)", all_sql) \
+            or re.search(rf"grant\s+update\s*\([^)]*\)\s+on\s+(table\s+)?(\"?public\"?\.)?\"?{table}\"?", all_sql) \
+            or re.search(rf"before\s+update\s+on\s+(\"?public\"?\.)?\"?{table}\"?", all_sql) \
+            or any(re.search(rf"with\s+check\s*\([^;]*\b{c}\b", body) for c in sens)
+        if guarded:
+            continue
+        ctx.add(rule_id="BL-RLS-003", title=f"UPDATE policy '{name}' on {table} lets users change sensitive columns ({', '.join(sens[:4])})",
+                severity="High", status="Suspected", module=MODULE, file=rel, evidence=m.group(0)[:200], cwe="CWE-915", owasp="A01:2025",
+                cause=f"表 {table} 有敏感列（{', '.join(sens)}），用户对自己的行有 UPDATE 权限，但没有列级限制（revoke update / grant update(列) / BEFORE UPDATE 触发器 / WITH CHECK 约束这些列）。"
+                      "注意：省略 WITH CHECK 时 Postgres 会沿用 USING 条件，它只检查“是不是自己的行”，不限制改哪一列。",
+                impact="用户在浏览器里用 anon key 执行 update({ role: 'admin' }) 或 update({ credits: 99999 })，就能给自己提权或加余额。",
+                recommendation=f"把敏感列挪到用户不能写的表；或 REVOKE UPDATE ON public.{table} FROM authenticated; GRANT UPDATE (允许改的列) ON public.{table} TO authenticated; 或用 BEFORE UPDATE 触发器拒绝修改这些列。",
+                verify_hint=f"用普通用户的 JWT 调用 supabase.from('{table}').update({{ {sens[0]}: '...' }}).eq('id', 自己的id)，应失败或该列不变。")
+    for m in re.finditer(r"create\s+policy\s+\"?([^\"\n]+?)\"?\s+on\s+storage\.objects(.*?);", low, re.S):
+        body = m.group(2)
+        if re.search(r"for\s+(insert|update|delete|all)\b", body) and not re.search(r"auth\.uid\(\)|owner|auth\.jwt\(\)|storage\.foldername", body) \
+                and not re.search(r"using\s*\(\s*true\s*\)|with\s+check\s*\(\s*true\s*\)", body):
+            ctx.add(rule_id="BL-STORAGE-002", title=f"Storage write policy '{m.group(1)}' without owner check", severity="High", status="Suspected",
+                    module=MODULE, file=rel, evidence=m.group(0)[:200], cwe="CWE-639", owasp="A01:2025",
+                    cause="storage.objects 的写入 / 删除策略只限定了 bucket，没有用 auth.uid() / owner / 用户文件夹限制是谁的文件。",
+                    impact="任何登录用户都能覆盖或删除其他用户上传的文件（头像、合同、发票）。",
+                    recommendation="条件加上 (storage.foldername(name))[1] = auth.uid()::text 或 owner_id = auth.uid()::text。",
+                    verify_hint="用用户 A 的会话尝试 upload/remove 用户 B 目录下的文件，应被拒绝。")
+    for m in re.finditer(r"(insert\s+into\s+storage\.buckets[^;]*\btrue\b[^;]*;|update\s+storage\.buckets\s+set\s+public\s*=\s*true[^;]*;)", low):
+        ctx.add(rule_id="BL-STORAGE-001", title="Public Supabase storage bucket", severity="Medium", status="Needs Review", module=MODULE, file=rel,
+                evidence=m.group(0)[:200], cwe="CWE-284", owasp="A01:2025", confidence="low",
+                cause="存储桶设为 public：桶里任何文件只要知道路径就能直接下载，不经过 RLS。",
+                impact="如果桶里放的是身份证、合同、发票、私人照片等，路径被猜到或泄露就会公开。",
+                recommendation="只有确实要公开的素材（商品图、公开头像）用 public 桶；私密文件用私有桶 + createSignedUrl（短有效期）。",
+                verify_hint="确认桶内文件类型都可以公开；对私密文件用未登录浏览器访问 public URL 应失败。")
+    for m in re.finditer(r"create\s+(?:or\s+replace\s+)?function\s+(?:\"?public\"?\.)?\"?([a-z_0-9]+)\"?\s*\((.*?)\$(\w*)\$(.*?)\$\3\$(.*?);", low, re.S):
+        fname, header, body, tail = m.group(1), m.group(2), m.group(4), m.group(5)
+        if "security definer" not in header + tail:
+            continue
+        if re.search(r"returns\s+trigger", header) or re.search(r"auth\.uid\(\)|auth\.role\(\)|auth\.jwt\(\)|current_user|session_user|raise\s+exception", body):
+            continue
+        if re.search(rf"revoke\s+(all|execute)\s+on\s+function\s+(\"?public\"?\.)?\"?{fname}\"?[^;]*from\s+[^;]*(public|anon)", all_sql):
+            continue
+        ctx.add(rule_id="BL-RPC-001", title=f"SECURITY DEFINER function {fname}() callable without auth check", severity="High", status="Suspected",
+                module=MODULE, file=rel, evidence=f"function {fname} security definer (no auth.uid() check, execute not revoked)", cwe="CWE-306",
+                owasp="A01:2025", cause="SECURITY DEFINER 函数以创建者（通常是超级权限）身份运行、绕过 RLS；函数体里没有检查调用者，也没有对 anon/public 撤销执行权限。Supabase 会把 public schema 的函数自动暴露为 /rpc 接口。",
+                impact="任何人都能用前端的 anon key 调用 supabase.rpc('" + fname + "')，读取或修改不属于自己的数据。",
+                recommendation=f"能用 SECURITY INVOKER 就用；否则在函数开头检查 auth.uid()，并 REVOKE EXECUTE ON FUNCTION public.{fname} FROM public, anon；同时 SET search_path = ''。",
+                verify_hint=f"用 anon key 调用 rpc('{fname}')，应返回 permission denied。")
+
+
 def check_firebase_rules(ctx: Context, rel: str, text: str) -> None:
     if not (rel.endswith((".rules", "firestore.rules", "storage.rules", "database.rules.json")) or "rules_version" in text):
         return
@@ -219,6 +292,18 @@ def check_firebase_rules(ctx: Context, rel: str, text: str) -> None:
                     module=MODULE, file=rel, line=lineno, evidence=line.strip(), cwe="CWE-284", owasp="A01:2025",
                     cause="Default test-mode rule: public until a date.", impact="Public database until expiry; app breaks after.",
                     recommendation="Replace with real auth/ownership rules.")
+
+    if re.search(r"(?i)\b(role|isAdmin|is_admin|admin|plan|credits|balance)\b", text) and \
+            not re.search(r"affectedKeys\(\)|\.diff\(|hasOnly\(|request\.resource\.data\.(role|isAdmin|admin|plan|credits)\s*==\s*resource\.data", text):
+        for lineno, line in iter_lines(text):
+            if re.search(r"allow\s+[\w,\s]*\b(write|update|create)\b[\w,\s]*:\s*if\s+request\.auth\.uid\s*==\s*(userId|uid|\w+Id|resource\.data\.\w+)\s*;", line):
+                ctx.add(rule_id="BL-FIREBASE-004", title="Firebase rule lets users write their own role/plan/credits fields", severity="High", status="Suspected",
+                        module=MODULE, file=rel, line=lineno, evidence=line.strip(), cwe="CWE-915", owasp="A01:2025",
+                        cause="规则只检查“是不是自己的文档”，没有限制可以改哪些字段；规则文件里又出现了 role / plan / credits 等权限相关字段。",
+                        impact="用户在浏览器里 updateDoc(自己的文档, { role: 'admin' }) 或改积分，就能提权或白嫖。",
+                        recommendation="用 request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','avatar']) 限制可改字段；权限字段只由后端 Admin SDK 写入（或放进 custom claims）。",
+                        verify_hint="在 Rules Playground / 模拟器里以用户身份更新自己文档的 role 字段，应被拒绝。")
+                break
 
 
 def check_supabase_client(ctx: Context, rel: str, text: str) -> None:
@@ -279,6 +364,13 @@ def run(ctx: Context) -> None:
         for t in re.findall(r"alter\s+table\s+(?:\"?public\"?\.)?\"?([a-z_0-9]+)\"?\s+enable\s+row\s+level\s+security", text.lower()):
             rls_global[t] = True
     ctx.options["_rls_global"] = rls_global
+    sql_tables: dict = {}
+    sql_all = []
+    for ev, text in ctx.files(exts=(".sql",)):
+        collect_sql_tables(text, sql_tables)
+        sql_all.append(re.sub(r"--[^\n]*", "", text.lower()))
+    ctx.options["_sql_tables"] = sql_tables
+    ctx.options["_sql_all"] = "\n".join(sql_all)
     ctx_rules = load_context_rules(MODULE)
     for ev, text in ctx.files(exts=exts):
         rel = ev.rel
@@ -288,6 +380,7 @@ def run(ctx: Context) -> None:
         if rel.endswith(".sql"):
             seen["sql"] += 1
             check_supabase_sql(ctx, rel, text)
+            check_supabase_policies(ctx, rel, text)
             continue
         if rel.endswith((".rules",)) or rel.endswith("database.rules.json"):
             seen["firebase"] += 1
