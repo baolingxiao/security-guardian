@@ -106,6 +106,8 @@ def to_markdown(r: ScanResult) -> str:
         L.append("")
     from ..verification import manual
     L += manual.to_markdown((d.get("stats") or {}).get("manual_checklist") or [])
+    from ..verification import coverage
+    L += coverage.to_markdown((d.get("stats") or {}).get("attack_coverage") or [])
     L.append("## 3. 检查覆盖 / Coverage\n")
     L.append("| 检查 Check | 模块 Module | 状态 State | 说明 Detail |\n|---|---|---|---|")
     for c in d["checks"]:

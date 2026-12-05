@@ -294,6 +294,8 @@ def main(argv: list[str] | None = None) -> int:
         decisions.apply(result, Path(target))
     from .verification import manual
     manual.apply(result, Path(target) if target and mode != "scan-website" else None, mode)
+    from .verification import coverage
+    coverage.apply(result, mode)
     result.gate = gate.evaluate(result, policy.data, "pre-release" if mode == "pre-release" else mode)
     from .verification import plan as planmod
     result.plan = planmod.build_plan([f.to_dict() for f in result.findings], result.gate)

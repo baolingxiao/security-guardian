@@ -1,0 +1,903 @@
+{
+ "_doc": "Attack checklist -> rule ids / manual items. method: auto = static rule decides; partial = static rule finds leads, a manual check is still required; manual = static analysis cannot decide. Shown in pre-release / full-audit reports. Rule ids ending in * are prefixes.",
+ "sections": [
+  {
+   "section": "登录、会话与账号",
+   "items": [
+    {
+     "item": "暴力破解 / 撞库（登录无限流）",
+     "method": "partial",
+     "rules": [
+      "BL-RATE-001"
+     ],
+     "manual": "MANUAL-RATE"
+    },
+    {
+     "item": "OTP / 验证码可预测",
+     "method": "auto",
+     "rules": [
+      "AUTH-OTP-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "OTP 无错误次数限制",
+     "method": "partial",
+     "rules": [
+      "AUTH-OTP-002"
+     ],
+     "manual": "MANUAL-FLOW"
+    },
+    {
+     "item": "OTP 不过期 / 响应中返回验证码",
+     "method": "auto",
+     "rules": [
+      "AUTH-OTP-003",
+      "AUTH-OTP-004"
+     ],
+     "manual": null
+    },
+    {
+     "item": "账号枚举",
+     "method": "auto",
+     "rules": [
+      "AUTH-ENUM-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "重置令牌弱随机 / 不过期 / 可复用",
+     "method": "partial",
+     "rules": [
+      "AUTH-RESET-001",
+      "AUTH-RESET-002",
+      "AUTH-RESET-004"
+     ],
+     "manual": "MANUAL-FLOW"
+    },
+    {
+     "item": "重置链接 Host 头投毒",
+     "method": "auto",
+     "rules": [
+      "AUTH-RESET-003"
+     ],
+     "manual": null
+    },
+    {
+     "item": "改邮箱 / 改密码不需再次验证",
+     "method": "auto",
+     "rules": [
+      "AUTH-REAUTH-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "会话固定 / 登出不失效",
+     "method": "partial",
+     "rules": [
+      "AUTH-SESSION-001",
+      "AUTH-SESSION-002"
+     ],
+     "manual": "MANUAL-SESSION"
+    },
+    {
+     "item": "JWT 不验签 / alg none / 弱密钥",
+     "method": "auto",
+     "rules": [
+      "AUTH-JWT-001",
+      "AUTH-JWT-002",
+      "AUTH-JWT-003",
+      "AUTH-JWT-004",
+      "AUTH-JWT-005"
+     ],
+     "manual": null
+    },
+    {
+     "item": "令牌存 localStorage",
+     "method": "auto",
+     "rules": [
+      "AUTH-TOKEN-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Cookie 缺 HttpOnly / Secure / SameSite",
+     "method": "auto",
+     "rules": [
+      "JS-COOKIE-001",
+      "CFG-COOKIE-001",
+      "WEB-COOKIE-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "OAuth 缺 state / PKCE、implicit flow",
+     "method": "auto",
+     "rules": [
+      "AUTH-OAUTH-001",
+      "AUTH-OAUTH-002",
+      "AUTH-OAUTH-003"
+     ],
+     "manual": null
+    },
+    {
+     "item": "CSRF",
+     "method": "auto",
+     "rules": [
+      "AUTH-CSRF-001",
+      "CSRF-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "默认管理员账号 / 弱口令种子",
+     "method": "auto",
+     "rules": [
+      "AUTH-SEED-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "管理员未开 MFA",
+     "method": "manual",
+     "rules": [],
+     "manual": "MANUAL-MFA"
+    }
+   ]
+  },
+  {
+   "section": "权限与多租户",
+   "items": [
+    {
+     "item": "IDOR（改 id 看别人数据）",
+     "method": "partial",
+     "rules": [
+      "BL-IDOR-001",
+      "BL-IDOR-002"
+     ],
+     "manual": "MANUAL-IDOR"
+    },
+    {
+     "item": "跨租户越权",
+     "method": "partial",
+     "rules": [
+      "BL-TENANT-001"
+     ],
+     "manual": "MANUAL-IDOR"
+    },
+    {
+     "item": "管理员接口只在前端隐藏",
+     "method": "auto",
+     "rules": [
+      "BL-ADMIN-001",
+      "BL-CLIENTAUTHZ-001",
+      "AUTH-ROUTE-001",
+      "AUTH-ROUTE-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "批量赋值改 role / balance",
+     "method": "auto",
+     "rules": [
+      "BL-MASS-001",
+      "BL-MASS-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "接口返回整条用户记录（过度暴露）",
+     "method": "auto",
+     "rules": [
+      "BL-EXPOSE-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "定时任务 / 内部接口无密钥",
+     "method": "auto",
+     "rules": [
+      "BL-CRON-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Supabase 未开 RLS / 策略为 true",
+     "method": "auto",
+     "rules": [
+      "BL-RLS-001",
+      "BL-RLS-002"
+     ],
+     "manual": "MANUAL-CLOUD"
+    },
+    {
+     "item": "Supabase 用户可改自己的敏感列",
+     "method": "auto",
+     "rules": [
+      "BL-RLS-003"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Supabase user_metadata 当角色",
+     "method": "auto",
+     "rules": [
+      "BL-MASS-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Supabase service_role 在前端",
+     "method": "auto",
+     "rules": [
+      "BL-SUPA-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "SECURITY DEFINER 函数 / RPC 无鉴权",
+     "method": "auto",
+     "rules": [
+      "BL-RPC-001",
+      "BL-DB-001",
+      "BL-DB-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Storage 公开桶 / 无归属检查",
+     "method": "auto",
+     "rules": [
+      "BL-STORAGE-001",
+      "BL-STORAGE-002"
+     ],
+     "manual": "MANUAL-CLOUD"
+    },
+    {
+     "item": "Firebase 规则公开 / 只查登录 / 可改角色",
+     "method": "auto",
+     "rules": [
+      "BL-FIREBASE-001",
+      "BL-FIREBASE-002",
+      "BL-FIREBASE-003",
+      "BL-FIREBASE-004"
+     ],
+     "manual": "MANUAL-CLOUD"
+    }
+   ]
+  },
+  {
+   "section": "业务逻辑与支付",
+   "items": [
+    {
+     "item": "金额由前端决定",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-001"
+     ],
+     "manual": "MANUAL-ENTITLE"
+    },
+    {
+     "item": "数量为负数 / 小数 / 超大",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-005"
+     ],
+     "manual": null
+    },
+    {
+     "item": "价格 ID / 套餐 / 币种由前端决定",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-006"
+     ],
+     "manual": "MANUAL-ENTITLE"
+    },
+    {
+     "item": "Webhook 不验签",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Webhook 不幂等（重复发货）",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-003"
+     ],
+     "manual": null
+    },
+    {
+     "item": "订单状态由前端设置",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-004"
+     ],
+     "manual": null
+    },
+    {
+     "item": "跳转成功页就开通权益",
+     "method": "auto",
+     "rules": [
+      "BL-PAY-007"
+     ],
+     "manual": "MANUAL-ENTITLE"
+    },
+    {
+     "item": "退款 / 拒付 / 取消后不回收",
+     "method": "partial",
+     "rules": [
+      "BL-PAY-008"
+     ],
+     "manual": "MANUAL-REFUND"
+    },
+    {
+     "item": "优惠券无限次使用",
+     "method": "partial",
+     "rules": [
+      "BL-COUPON-001"
+     ],
+     "manual": "MANUAL-RACE"
+    },
+    {
+     "item": "竞态条件（并发重复兑换 / 超卖）",
+     "method": "partial",
+     "rules": [
+      "BL-RACE-001"
+     ],
+     "manual": "MANUAL-RACE"
+    },
+    {
+     "item": "邀请奖励自刷",
+     "method": "partial",
+     "rules": [
+      "BL-REFERRAL-001"
+     ],
+     "manual": "MANUAL-ABUSE"
+    }
+   ]
+  },
+  {
+   "section": "注入",
+   "items": [
+    {
+     "item": "SQL 注入",
+     "method": "auto",
+     "rules": [
+      "PY-SQLI-001",
+      "PY-SQLI-002",
+      "JS-SQLI-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "NoSQL 注入",
+     "method": "auto",
+     "rules": [
+      "JS-NOSQL-001",
+      "PY-NOSQL-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "命令注入 / eval",
+     "method": "auto",
+     "rules": [
+      "PY-CMDI-001",
+      "PY-CMD-002",
+      "PY-CMD-003",
+      "JS-CMDI-001",
+      "PY-EVAL-001",
+      "JS-EVAL-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "模板注入 SSTI",
+     "method": "auto",
+     "rules": [
+      "PY-SSTI-001",
+      "JS-SSTI-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "XSS",
+     "method": "auto",
+     "rules": [
+      "JS-XSS-001",
+      "JS-XSS-002",
+      "PY-XSS-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "原型链污染",
+     "method": "auto",
+     "rules": [
+      "JS-PROTO-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "ReDoS",
+     "method": "auto",
+     "rules": [
+      "JS-REDOS-001",
+      "PY-REDOS-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "CSV 公式注入",
+     "method": "auto",
+     "rules": [
+      "JS-CSV-001",
+      "PY-CSV-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "邮件 HTML 注入",
+     "method": "auto",
+     "rules": [
+      "JS-EMAIL-001",
+      "PY-EMAIL-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "XXE",
+     "method": "auto",
+     "rules": [
+      "JS-XXE-001",
+      "PY-XXE-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "SSRF（含存储的 webhook / 头像 URL）",
+     "method": "auto",
+     "rules": [
+      "PY-SSRF-001",
+      "JS-SSRF-001",
+      "JS-SSRF-002",
+      "PY-SSRF-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "路径穿越",
+     "method": "auto",
+     "rules": [
+      "PY-PATH-001",
+      "JS-PATH-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "开放重定向",
+     "method": "auto",
+     "rules": [
+      "PY-REDIRECT-001",
+      "JS-REDIRECT-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "不安全反序列化",
+     "method": "auto",
+     "rules": [
+      "PY-DESER-001",
+      "PY-DESER-002",
+      "JS-DESER-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "文件上传（类型 / 大小 / SVG / HTML）",
+     "method": "partial",
+     "rules": [
+      "PY-UPLOAD-001",
+      "PY-UPLOAD-002",
+      "JS-UPLOAD-001",
+      "JS-UPLOAD-002",
+      "BL-UPLOAD-003"
+     ],
+     "manual": "MANUAL-UPLOAD"
+    }
+   ]
+  },
+  {
+   "section": "AI / LLM",
+   "items": [
+    {
+     "item": "直接提示注入",
+     "method": "partial",
+     "rules": [
+      "BL-AI-001"
+     ],
+     "manual": "MANUAL-AI"
+    },
+    {
+     "item": "间接提示注入（网页 / 邮件 / 文档）",
+     "method": "partial",
+     "rules": [
+      "BL-AI-005"
+     ],
+     "manual": "MANUAL-AI"
+    },
+    {
+     "item": "模型输出当 HTML 渲染",
+     "method": "auto",
+     "rules": [
+      "BL-AI-006"
+     ],
+     "manual": null
+    },
+    {
+     "item": "模型输出进 SQL / shell / eval",
+     "method": "auto",
+     "rules": [
+      "BL-AI-007"
+     ],
+     "manual": null
+    },
+    {
+     "item": "系统提示含密钥",
+     "method": "auto",
+     "rules": [
+      "BL-AI-008"
+     ],
+     "manual": null
+    },
+    {
+     "item": "工具权限过大 / 退款删除无确认",
+     "method": "partial",
+     "rules": [
+      "BL-AI-002",
+      "BL-AI-011"
+     ],
+     "manual": "MANUAL-AI"
+    },
+    {
+     "item": "RAG 不按用户 / 租户过滤",
+     "method": "partial",
+     "rules": [
+      "BL-AI-004"
+     ],
+     "manual": "MANUAL-AI"
+    },
+    {
+     "item": "成本攻击（模型 / max_tokens 由前端定、公开代理）",
+     "method": "auto",
+     "rules": [
+      "BL-AI-003",
+      "BL-AI-009",
+      "BL-AI-010"
+     ],
+     "manual": "MANUAL-RATE"
+    }
+   ]
+  },
+  {
+   "section": "密钥与配置",
+   "items": [
+    {
+     "item": "密钥写在代码 / 前端 / 打包产物",
+     "method": "auto",
+     "rules": [
+      "SECRET-*",
+      "SECRET-CLIENT-001",
+      "SECRET-CLIENT-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Git 历史中的密钥",
+     "method": "auto",
+     "rules": [
+      "SECRET-*"
+     ],
+     "manual": null
+    },
+    {
+     "item": ".env 未忽略 / 部署进网站",
+     "method": "auto",
+     "rules": [
+      "SECRET-ENVFILE-001",
+      "WEB-EXPOSE-001",
+      "DEPLOY-BACKUP-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "日志里有密码 / token",
+     "method": "auto",
+     "rules": [
+      "SECRET-LOG-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "生产开 Debug / 错误堆栈",
+     "method": "auto",
+     "rules": [
+      "CFG-DEBUG-001",
+      "CFG-DEBUG-002",
+      "CFG-DEBUG-003",
+      "DEPLOY-DEBUG-001",
+      "JS-ERR-001",
+      "PY-ERR-001",
+      "WEB-DEBUG-001",
+      "WEB-DEBUG-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "CORS 过宽",
+     "method": "auto",
+     "rules": [
+      "JS-CORS-001",
+      "JS-CORS-002",
+      "CFG-CORS-001",
+      "CFG-CORS-002",
+      "WEB-CORS-001",
+      "WEB-CORS-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "Source map 公开",
+     "method": "auto",
+     "rules": [
+      "DEPLOY-SRCMAP-001",
+      "WEB-SRCMAP-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "云控制台配置",
+     "method": "manual",
+     "rules": [],
+     "manual": "MANUAL-CLOUD"
+    }
+   ]
+  },
+  {
+   "section": "部署与网站",
+   "items": [
+    {
+     "item": "安全响应头 / CSP / HSTS / 点击劫持",
+     "method": "auto",
+     "rules": [
+      "WEB-CSP-001",
+      "WEB-CSP-002",
+      "WEB-CSP-003",
+      "WEB-HDR-001",
+      "WEB-HDR-002",
+      "WEB-HDR-003",
+      "WEB-HSTS-001",
+      "DEPLOY-HDR-001",
+      "DEPLOY-HSTS-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "HTTPS / TLS",
+     "method": "auto",
+     "rules": [
+      "WEB-HTTPS-001",
+      "WEB-TLS-001",
+      "WEB-TLS-002",
+      "WEB-TLS-003",
+      "DEPLOY-TLS-001",
+      "WEB-FORM-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": ".git / .env / 敏感文件可下载",
+     "method": "auto",
+     "rules": [
+      "WEB-EXPOSE-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "备份 / 数据库导出可下载",
+     "method": "auto",
+     "rules": [
+      "WEB-BACKUP-001",
+      "DEPLOY-BACKUP-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "数据库管理面板暴露",
+     "method": "auto",
+     "rules": [
+      "WEB-DBADMIN-001",
+      "DEPLOY-DBADMIN-001",
+      "DEPLOY-DB-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "API 文档公开",
+     "method": "auto",
+     "rules": [
+      "WEB-APIDOCS-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "调试 / 监控端点暴露",
+     "method": "auto",
+     "rules": [
+      "WEB-DEBUG-003"
+     ],
+     "manual": null
+    },
+    {
+     "item": "GraphQL 自省 / 无深度限制",
+     "method": "auto",
+     "rules": [
+      "WEB-GQL-001",
+      "BL-GQL-001",
+      "BL-GQL-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "对象存储公开读 / 公开写",
+     "method": "auto",
+     "rules": [
+      "DEPLOY-S3-001",
+      "DEPLOY-S3-002"
+     ],
+     "manual": "MANUAL-CLOUD"
+    },
+    {
+     "item": "容器特权 / Docker socket",
+     "method": "auto",
+     "rules": [
+      "DEPLOY-CONT-001",
+      "DEPLOY-CONT-002",
+      "DEPLOY-CONT-003",
+      "DEPLOY-CONT-004"
+     ],
+     "manual": null
+    },
+    {
+     "item": "子域名接管",
+     "method": "manual",
+     "rules": [],
+     "manual": "MANUAL-SUBDOMAIN"
+    }
+   ]
+  },
+  {
+   "section": "滥用与资源耗尽",
+   "items": [
+    {
+     "item": "短信轰炸 / 短信刷量",
+     "method": "partial",
+     "rules": [
+      "BL-SMS-001"
+     ],
+     "manual": "MANUAL-RATE"
+    },
+    {
+     "item": "邮件轰炸",
+     "method": "partial",
+     "rules": [
+      "BL-EMAIL-001"
+     ],
+     "manual": "MANUAL-RATE"
+    },
+    {
+     "item": "无分页 / 分页无上限",
+     "method": "auto",
+     "rules": [
+      "BL-PAGE-001",
+      "BL-PAGE-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "请求体 / 上传过大",
+     "method": "auto",
+     "rules": [
+      "JS-BODY-001",
+      "JS-UPLOAD-002",
+      "PY-UPLOAD-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "批量注册 / 薅羊毛",
+     "method": "manual",
+     "rules": [],
+     "manual": "MANUAL-ABUSE"
+    }
+   ]
+  },
+  {
+   "section": "供应链",
+   "items": [
+    {
+     "item": "拼写相近的恶意包（typosquatting）",
+     "method": "auto",
+     "rules": [
+      "DEP-TYPO-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "AI 幻觉包名（slopsquatting）",
+     "method": "partial",
+     "rules": [
+      "DEP-SLOP-001"
+     ],
+     "manual": "MANUAL-DEPS"
+    },
+    {
+     "item": "无 lockfile / 版本不固定",
+     "method": "auto",
+     "rules": [
+      "DEP-LOCK-001",
+      "DEP-PIN-001",
+      "DEP-PIN-002",
+      "DEP-PIN-003"
+     ],
+     "manual": null
+    },
+    {
+     "item": "安装脚本 / 非注册表来源",
+     "method": "auto",
+     "rules": [
+      "DEP-SCRIPT-001",
+      "DEP-SRC-001",
+      "DEP-SRC-002",
+      "DEP-IDX-001"
+     ],
+     "manual": null
+    },
+    {
+     "item": "已知漏洞依赖（CVE）",
+     "method": "partial",
+     "rules": [
+      "DEP-CVE-*"
+     ],
+     "manual": "MANUAL-DEPS"
+    },
+    {
+     "item": "CI / GitHub Actions 注入与权限",
+     "method": "auto",
+     "rules": [
+      "CI-INJ-001",
+      "CI-PERM-001",
+      "CI-PERM-002",
+      "CI-PIN-001",
+      "CI-PRT-001",
+      "CI-PRT-002"
+     ],
+     "manual": null
+    },
+    {
+     "item": "恶意 Skill / MCP / Agent 配置",
+     "method": "auto",
+     "rules": [
+      "SKILL-*",
+      "MCP-*",
+      "AGENT-*"
+     ],
+     "manual": null
+    }
+   ]
+  }
+ ]
+}

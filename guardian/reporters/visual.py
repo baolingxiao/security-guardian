@@ -258,6 +258,29 @@ def _manual_html(rows: list[dict]) -> str:
     return head + "".join(cards) + "</details>"
 
 
+def _coverage_html(rows: list[dict]) -> str:
+    if not rows:
+        return ""
+    from ..verification.coverage import METHOD_ZH
+    mcolor = {"auto": "#0e9f6e", "partial": "#c28a00", "manual": "#4b5563"}
+    trs = []
+    last = None
+    for r in rows:
+        refs = ", ".join(r["rules"][:5]) + (" …" if len(r["rules"]) > 5 else "")
+        if r["manual"]:
+            refs = (refs + " · " if refs else "") + r["manual"]
+        oc = "#c81e1e" if r["hits"] else ("#4b5563" if "待人工" in r["outcome"] else "#0e9f6e" if "签核" in r["outcome"] else "#6b7280")
+        sec = E(r["section"]) if r["section"] != last else ""
+        last = r["section"]
+        trs.append(f'<tr><td><b>{sec}</b></td><td>{E(r["item"])}</td><td><span class="pill st-solid" style="background:{mcolor[r["method"]]}">'
+                   f'{METHOD_ZH[r["method"]]}</span></td><td style="font-size:12px">{E(refs)}</td><td style="color:{oc};font-weight:600">{E(r["outcome"])}</td></tr>')
+    n_manual = sum(1 for r in rows if r["method"] == "manual")
+    n_partial = sum(1 for r in rows if r["method"] == "partial")
+    return (f'<h2>🗺️ 攻击清单覆盖</h2><p style="color:var(--muted)">共 {len(rows)} 类攻击：自动规则 {len(rows) - n_manual - n_partial} 类，'
+            f'自动线索 + 人工核查 {n_partial} 类，仅人工核查 {n_manual} 类。“自动规则未发现”只表示列出的静态规则没有命中，不代表一定没有问题。</p>'
+            f'<table><tr><th>分类</th><th>攻击</th><th>检查方式</th><th>规则 / 人工项</th><th>本次结果</th></tr>{"".join(trs)}</table>')
+
+
 def to_html(r: ScanResult) -> str:
     d = r.to_dict()
     g = d.get("gate") or {}
@@ -337,6 +360,7 @@ def to_html(r: ScanResult) -> str:
         '<h2>📋 全部问题（按危险等级）</h2>', "".join(sections) or "<p>无。</p>",
         '<h2>📖 怎么看这份报告</h2>', f'<div class="legend"><div><b>危险等级</b>{legend_sev}</div><div><b>可信程度</b>{legend_st}'
         f'<p style="margin-top:10px">辅助分是公开公式算出来的，只用于排优先级：{E(g.get("score_formula", ""))}</p></div></div>',
+        _coverage_html((d.get("stats") or {}).get("attack_coverage") or []),
         f'<h2>🔍 检查覆盖情况</h2><table><tr><th>检查</th><th>模块</th><th>状态</th><th>说明</th></tr>{checks}</table>',
         '</div></details>',
         f'<footer>判定规则：{E((d.get("verdict") or {}).get("rule", ""))} {E(g.get("disclaimer", ""))} 没有发现问题 ≠ 绝对安全；本报告只覆盖上面列出的检查。</footer>',

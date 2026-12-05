@@ -259,6 +259,44 @@ CHECK_ZH = {
     "manual": "人工核查清单中有项目尚未签核（这些项静态分析无法判定，没有自动检查）",
 }
 
+# attack-checklist rules (rules/app_rules.json and statement-level checks)
+RULE_TITLE_ZH += [
+    ("JS-UPLOAD-001", "文件上传不限类型"), ("JS-UPLOAD-002", "文件上传不限大小"), ("BL-UPLOAD-003", "上传允许 SVG / HTML（存储型 XSS）"),
+    ("PY-UPLOAD-002", "文件上传未做校验"), ("AUTH-OTP-001", "验证码可被预测"), ("AUTH-OTP-002", "验证码没有错误次数限制"),
+    ("AUTH-OTP-003", "验证码不过期"), ("AUTH-OTP-004", "接口直接返回了验证码 / 重置令牌"), ("AUTH-ENUM", "可以探测账号是否存在"),
+    ("AUTH-RESET-003", "重置链接域名可被伪造"), ("AUTH-RESET-004", "重置链接可以重复使用"), ("AUTH-REAUTH", "改邮箱 / 密码不需要再次验证"),
+    ("AUTH-SESSION-001", "登录后没有更换会话"), ("AUTH-SESSION-002", "登出后会话仍然有效"), ("AUTH-JWT-005", "JWT 签名密钥是弱口令或写死在代码里"),
+    ("AUTH-TOKEN", "登录令牌存放在 localStorage"), ("AUTH-OAUTH", "第三方登录缺少 state / PKCE"), ("AUTH-CSRF", "缺少 CSRF 防护"),
+    ("AUTH-SEED", "种子数据里有默认管理员密码"), ("BL-PAY-005", "购买数量没有范围校验"), ("BL-PAY-006", "价格 / 套餐由用户决定"),
+    ("BL-PAY-007", "支付成功页直接开通权益"), ("BL-PAY-008", "退款 / 取消后没有收回权益"), ("BL-COUPON", "优惠券没有使用次数限制"),
+    ("BL-RACE", "余额 / 库存存在并发竞态风险"), ("BL-REFERRAL", "邀请奖励可被自刷"), ("BL-TENANT", "可能跨租户访问数据"),
+    ("BL-EXPOSE", "接口返回了整条用户记录"), ("BL-PAGE", "分页没有上限"), ("BL-CRON", "定时任务接口谁都能调用"),
+    ("BL-MASS-002", "用用户可改的 user_metadata 判断权限"), ("BL-GQL", "GraphQL 没有限制"), ("BL-RLS-003", "用户可以改自己的角色 / 余额列"),
+    ("BL-STORAGE", "存储桶权限过宽"), ("BL-RPC", "数据库函数可被匿名调用"), ("BL-FIREBASE-004", "Firebase 用户可改自己的角色字段"),
+    ("BL-AI-005", "AI 会执行外部内容里的指令（间接提示注入）"), ("BL-AI-006", "AI 输出被当作 HTML 渲染"),
+    ("BL-AI-007", "AI 输出被当作 SQL / 命令执行"), ("BL-AI-008", "系统提示词里有密钥"), ("BL-AI-009", "AI 模型 / 用量由用户决定"),
+    ("BL-AI-010", "AI 接口没有登录和限流"), ("BL-AI-011", "AI 工具可以退款 / 删除且无需确认"), ("JS-NOSQL", "NoSQL 注入"),
+    ("PY-NOSQL", "NoSQL 注入"), ("JS-SSTI", "模板注入"), ("JS-PROTO", "原型链污染"), ("JS-REDOS", "正则拒绝服务"), ("PY-REDOS", "正则拒绝服务"),
+    ("JS-CSV", "CSV 公式注入"), ("PY-CSV", "CSV 公式注入"), ("JS-EMAIL", "邮件内容注入"), ("PY-EMAIL", "邮件内容注入"),
+    ("JS-XXE", "XML 外部实体（XXE）"), ("PY-XXE", "XML 外部实体（XXE）"), ("SECRET-CLIENT-002", "浏览器里直接带着私密密钥调用第三方 API"),
+    ("SECRET-LOG", "日志里有密码 / 令牌"), ("DEPLOY-SRCMAP", "生产构建会公开源码映射"), ("DEPLOY-DBADMIN", "部署了数据库管理面板"),
+    ("DEPLOY-BACKUP", "公开目录里有备份 / 数据库导出"), ("DEPLOY-S3", "对象存储桶公开"), ("WEB-BACKUP", "备份文件可以被下载"),
+    ("WEB-DBADMIN", "数据库管理面板可从公网访问"), ("WEB-APIDOCS", "API 文档公开"), ("WEB-DEBUG-003", "调试 / 监控端点公开"),
+    ("WEB-GQL", "GraphQL 自省在生产开启"), ("BL-EMAIL", "发邮件接口没有限流"), ("BL-SMS", "发短信接口没有限流"),
+    ("JS-BODY", "请求体大小上限过大"), ("DEP-SLOP", "引用了未声明 / 未锁定的依赖包"),
+]
+RULE_DO_ZH += [
+    ("BL-PAY-007", "只在已验签的支付 webhook 里开通权益；成功页最多展示状态"),
+    ("BL-RLS-003", "撤销用户对敏感列的 UPDATE 权限（或用触发器禁止修改），角色 / 余额只由后端写入"),
+    ("BL-MASS-002", "把角色和套餐放到 app_metadata 或用户不可写的表里"),
+    ("BL-AI-007", "不要执行模型输出；改为让模型只选择预定义的查询或操作"),
+    ("BL-AI-010", "给 AI 接口加登录、按用户限流和每日配额，并在供应商后台设置消费上限"),
+    ("WEB-BACKUP", "立即删除可下载的备份文件并轮换其中的密钥"), ("DEPLOY-BACKUP", "把备份 / 导出文件移出公开目录"),
+    ("AUTH-JWT-005", "换成随机长密钥并只从环境变量读取，已上线的要立即更换"),
+    ("AUTH-OTP-004", "响应里不要返回验证码或令牌，只通过短信 / 邮件发送"),
+    ("SECRET-CLIENT-002", "把调用挪到服务端接口，并立即吊销、更换已暴露的密钥"),
+]
+
 
 def classify(f: dict) -> str:
     st, sev, conf = f["status"], f["severity"], f.get("confidence", "medium")
