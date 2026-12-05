@@ -155,6 +155,27 @@ def logging_presence(ctx: Context) -> None:
            "Log auth events and admin actions with a structured logger; send to a retained store.", cwe="CWE-778", owasp="A09:2025")
 
 
+PUBLIC_DIR = re.compile(r"(^|/)(public|static|dist|build|out|www|htdocs|wwwroot|web)/")
+BACKUP_FILE = re.compile(r"\.(sql|sql\.gz|dump|bak|backup|old|orig|sqlite3?|db|tar|tar\.gz|tgz|zip|7z|rar)$|(^|/)\.env(\.[\w-]+)?$", re.I)
+
+
+def public_backups(ctx: Context) -> None:
+    """DEPLOY-BACKUP-001: backups / dumps / env files inside directories the web server serves (presence only, never opened)."""
+    n = 0
+    for ev in ctx.events():
+        if ev.kind != "file" or not PUBLIC_DIR.search(ev.rel) or not BACKUP_FILE.search(ev.rel) or "/node_modules/" in ev.rel:
+            continue
+        _f(ctx, "DEPLOY-BACKUP-001", f"Backup / dump / env file inside a public web directory: {ev.path.name}", "High", "Suspected", ev.rel,
+           "file present in a directory that is deployed as static content",
+           "公开目录（public / static / dist / build 等）里的文件会被原样部署，任何人都能按路径下载。这里出现了备份、数据库导出、压缩包或 .env 文件。",
+           "源码、数据库内容或密钥被直接下载。",
+           "把文件移出公开目录并加入 .gitignore；如果曾经部署过，删除线上文件并轮换其中的密钥。部署后可用 scan-website --level safe-probe 复查。",
+           cwe="CWE-530")
+        n += 1
+        if n >= 10:
+            break
+
+
 def run(ctx: Context) -> None:
     n = 0
     ctx_rules = load_context_rules(MODULE)
@@ -179,6 +200,7 @@ def run(ctx: Context) -> None:
             n += 1
     file_permissions(ctx)
     logging_presence(ctx)
+    public_backups(ctx)
     ctx.result.check("deployment-config", MODULE, "completed" if n else "not_applicable", f"{n} deployment file(s)", required=False)
     ctx.result.check("deployment-cloud-runtime", MODULE, "skipped",
                      "Live cloud settings (AWS IAM, Vercel env, Supabase dashboard, Cloudflare) are not queried - Guardian has no cloud credentials by design.")

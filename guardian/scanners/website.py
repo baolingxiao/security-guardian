@@ -14,6 +14,7 @@ size cap, redirects never followed off-scope, no cookies/credentials sent.
 """
 from __future__ import annotations
 
+import os
 import re
 import socket
 import ssl
@@ -29,8 +30,51 @@ from ..core.context import Context
 
 MODULE = "website"
 EXPOSURE_PATHS = ["/.env", "/.env.local", "/.env.production", "/.git/HEAD", "/.git/config", "/.DS_Store", "/config.json",
-                  "/backup.zip", "/db.sqlite", "/.vscode/settings.json", "/server-status", "/phpinfo.php", "/actuator/env",
-                  "/__debug__/", "/api/docs", "/swagger.json", "/openapi.json", "/graphql", "/.well-known/security.txt"]
+                  "/db.sqlite", "/.vscode/settings.json", "/server-status", "/phpinfo.php", "/actuator/env", "/.well-known/security.txt"]
+
+# Targeted safe-probe checks: a single GET per path, no payloads; a finding needs a content signature, not just HTTP 200
+# (many SPAs answer every path with index.html). (path, rule_id, signature regex over bytes)
+SQL_DUMP = rb"(?i)(CREATE TABLE|INSERT INTO|-- MySQL dump|PostgreSQL database dump|SQLite format 3)"
+TARGETED_PROBES = [
+    ("/backup.zip", "WEB-BACKUP-001", rb"^PK\x03\x04"), ("/backup.tar.gz", "WEB-BACKUP-001", rb"^\x1f\x8b"),
+    ("/site.zip", "WEB-BACKUP-001", rb"^PK\x03\x04"), ("/backup.sql", "WEB-BACKUP-001", SQL_DUMP), ("/dump.sql", "WEB-BACKUP-001", SQL_DUMP),
+    ("/database.sql", "WEB-BACKUP-001", SQL_DUMP), ("/db.sql", "WEB-BACKUP-001", SQL_DUMP), ("/.env.bak", "WEB-BACKUP-001", rb"(?m)^[A-Z_]{3,}=\S"),
+    ("/.env.backup", "WEB-BACKUP-001", rb"(?m)^[A-Z_]{3,}=\S"),
+    ("/adminer.php", "WEB-DBADMIN-001", rb"(?i)adminer"), ("/phpmyadmin/", "WEB-DBADMIN-001", rb"(?i)phpMyAdmin"),
+    ("/pgadmin/", "WEB-DBADMIN-001", rb"(?i)pgAdmin"), ("/mongo-express/", "WEB-DBADMIN-001", rb"(?i)mongo[- ]express"),
+    ("/docs", "WEB-APIDOCS-001", rb"(?i)swagger-ui|redoc|\"openapi\"\s*:"), ("/api/docs", "WEB-APIDOCS-001", rb"(?i)swagger-ui|redoc|\"openapi\"\s*:"),
+    ("/swagger-ui.html", "WEB-APIDOCS-001", rb"(?i)swagger-ui"), ("/swagger-ui/", "WEB-APIDOCS-001", rb"(?i)swagger-ui"),
+    ("/swagger.json", "WEB-APIDOCS-001", rb"\"(swagger|openapi)\"\s*:"), ("/openapi.json", "WEB-APIDOCS-001", rb"\"(swagger|openapi)\"\s*:"),
+    ("/v3/api-docs", "WEB-APIDOCS-001", rb"\"(swagger|openapi)\"\s*:"), ("/redoc", "WEB-APIDOCS-001", rb"(?i)redoc"),
+    ("/metrics", "WEB-DEBUG-003", rb"(?m)^# (HELP|TYPE) \w+"), ("/actuator/prometheus", "WEB-DEBUG-003", rb"(?m)^# (HELP|TYPE) \w+"),
+    ("/debug/vars", "WEB-DEBUG-003", rb"\"memstats\""), ("/debug/pprof/", "WEB-DEBUG-003", rb"(?i)profiles available|goroutine"),
+    ("/_profiler/", "WEB-DEBUG-003", rb"(?i)symfony profiler"), ("/telescope", "WEB-DEBUG-003", rb"(?i)laravel telescope|telescope"),
+    ("/__debug__/", "WEB-DEBUG-003", rb"(?i)djdt|django debug toolbar"), ("/actuator/heapdump", "WEB-DEBUG-003", rb"^JAVA PROFILE"),
+    ("/graphql?query=%7B__schema%7BqueryType%7Bname%7D%7D%7D", "WEB-GQL-001", rb"\"__schema\"\s*:\s*\{\s*\"queryType\""),
+    ("/api/graphql?query=%7B__schema%7BqueryType%7Bname%7D%7D%7D", "WEB-GQL-001", rb"\"__schema\"\s*:\s*\{\s*\"queryType\""),
+]
+PROBE_INFO = {
+    "WEB-BACKUP-001": ("Backup / database dump downloadable", "Critical", "CWE-530", "A02:2025",
+                       "网站根目录里有备份压缩包、数据库导出或 .env 备份，任何人都能直接下载。",
+                       "完整源码、数据库（含用户资料、密码哈希）和密钥被一次性拿走。",
+                       "立即删除文件并在 Web 服务器上禁止该路径；备份放到不对外的存储；文件里出现过的密钥全部轮换，并评估是否需要通知用户。"),
+    "WEB-DBADMIN-001": ("Database admin panel publicly reachable", "High", "CWE-306", "A02:2025",
+                        "Adminer / phpMyAdmin / pgAdmin / mongo-express 等数据库管理界面可以从公网访问。",
+                        "攻击者可以对登录框撞库或利用这类面板的已知漏洞，一旦进去就是整个数据库。",
+                        "生产环境不要部署这些面板；确需使用时只监听 127.0.0.1，通过 SSH 隧道 / VPN / 零信任网关访问。"),
+    "WEB-APIDOCS-001": ("API documentation publicly accessible", "Medium", "CWE-200", "A02:2025",
+                        "Swagger / OpenAPI / ReDoc 文档在生产环境公开。",
+                        "攻击者直接拿到全部接口、参数和内部接口清单（包括管理接口），找越权和注入点会容易很多。公开 API 有意公开文档则可以接受。",
+                        "生产环境关闭文档路由，或放在登录 / 内网之后；公开 API 只公开面向外部的接口文档。"),
+    "WEB-DEBUG-003": ("Debug / metrics / profiler endpoint exposed", "High", "CWE-215", "A02:2025",
+                      "调试、性能剖析或监控指标端点（/metrics、pprof、Symfony Profiler、Telescope、heapdump 等）可以从公网访问。",
+                      "会泄露内部路径、环境变量、请求记录甚至内存快照（heapdump 里常有密钥和会话），pprof 还能被用来拖慢服务。",
+                      "生产关闭这些端点，或只在内网 / 独立端口上暴露并加认证。"),
+    "WEB-GQL-001": ("GraphQL introspection enabled in production", "Medium", "CWE-200", "A02:2025",
+                    "生产 GraphQL 接口允许自省查询，任何人都能导出完整 schema。",
+                    "攻击者拿到所有类型、字段和 mutation（包括内部 / 管理用的），快速定位越权和敏感字段。",
+                    "生产环境关闭 introspection（Apollo: introspection: false），并配合深度 / 复杂度限制。"),
+}
 EXPOSURE_SIGNS = {
     "/.env": re.compile(r"(?m)^[A-Z_]{3,}=\S"), "/.env.local": re.compile(r"(?m)^[A-Z_]{3,}=\S"),
     "/.env.production": re.compile(r"(?m)^[A-Z_]{3,}=\S"), "/.git/HEAD": re.compile(r"^ref: refs/"),
@@ -177,13 +221,24 @@ def check_headers(ctx: Context, r: Resp, is_https: bool) -> None:
                "Set Secure; HttpOnly; SameSite=Lax (or Strict).", "CWE-614", "A07:2025")
 
 
+DEBUG_SIGNS = re.compile(r"Werkzeug Debugger|__debugger__|<title>Django Debug|DEBUG = True|Traceback \(most recent call last\)|Whoops! There was an error"
+                         r"|ReferenceError: .* at /|Using the URLconf defined in|You're seeing this error because you have <code>DEBUG = True|"
+                         r"at Layer\.handle \[as handle_request\]|Illuminate\\|ignition-|Symfony\\Component\\ErrorHandler|ActionController::RoutingError")
+
+
+def check_debug_page(ctx: Context, r: Resp) -> bool:
+    if DEBUG_SIGNS.search(r.body.decode("utf-8", "replace")):
+        _f(ctx, "WEB-DEBUG-001", "Debug page / stack trace exposed", "High", "Confirmed", r.url.split("/sg-probe-")[0] + "/", "debug signature in response",
+           "Application runs in debug mode or prints tracebacks.", "Source/secret disclosure; Werkzeug debugger = remote code execution.",
+           "Disable debug in production.", "CWE-489")
+        return True
+    return False
+
+
 def check_body(ctx: Context, r: Resp) -> list[str]:
     text = r.body.decode("utf-8", "replace")
     url = r.url
-    if re.search(r"Werkzeug Debugger|__debugger__|<title>Django Debug|DEBUG = True|Traceback \(most recent call last\)|Whoops! There was an error|ReferenceError: .* at /", text):
-        _f(ctx, "WEB-DEBUG-001", "Debug page / stack trace exposed", "High", "Confirmed", url, "debug signature in response",
-           "Application runs in debug mode or prints tracebacks.", "Source/secret disclosure; Werkzeug debugger = remote code execution.",
-           "Disable debug in production.", "CWE-489")
+    check_debug_page(ctx, r)
     if re.search(r"/_next/static/development/|webpack-hmr|__vite_ping|@vite/client", text):
         _f(ctx, "WEB-DEBUG-002", "Development server build served", "Medium", "Confirmed", url, "dev bundle markers", "Dev server exposed.",
            "Source maps, verbose errors, unoptimised code.", "Deploy a production build.", "CWE-489")
@@ -313,10 +368,32 @@ def run(ctx: Context, url: str, authorized: list[str], level: str = "passive", a
                     _f(ctx, "WEB-EXPOSE-001", f"Sensitive path exposed: {p}", sev, "Confirmed" if sign else "Suspected", base + p,
                        f"HTTP 200, {len(pr.body)} bytes", "File served publicly.", "Secrets / source code disclosure.",
                        "Block the path at the web server and remove the file from the web root; rotate any exposed secrets.", "CWE-538")
-            if probed == len(EXPOSURE_PATHS):
+            seen_rules: set[str] = set()
+            for p, rid, sig in TARGETED_PROBES:
+                if client.exhausted:
+                    break
+                pr = client.get(base + p)
+                if client.exhausted:
+                    break
+                probed += 1
+                if not pr or pr.status != 200 or rid in seen_rules or not re.search(sig, pr.body[:200_000]):
+                    continue
+                seen_rules.add(rid)
+                title, sev, cwe, owasp, cause, impact, fix = PROBE_INFO[rid]
+                ctx.add(rule_id=rid, title=f"{title}: {p.split('?')[0]}", severity=sev, status="Confirmed", module=MODULE, file=base + p.split("?")[0],
+                        evidence=f"HTTP 200, {len(pr.body)} bytes, content signature matched", cause=cause, impact=impact, recommendation=fix,
+                        verify_hint=f"修复后重新运行 scan-website --level safe-probe；GET {p.split('?')[0]} 应返回 404/403。", cwe=cwe, owasp=owasp, confidence="high")
+            # one request to a random missing path: framework debug 404 pages (Django URLconf, Werkzeug, Laravel Ignition, Express stack)
+            if not client.exhausted:
+                nr = client.get(base + "/sg-probe-" + os.urandom(4).hex())
+                if nr and not client.exhausted:
+                    probed += 1
+                    check_debug_page(ctx, nr)
+            total = len(EXPOSURE_PATHS) + len(TARGETED_PROBES) + 1
+            if probed == total:
                 ctx.result.check("website-exposure-probe", MODULE, "completed", f"{probed} paths")
             else:
-                ctx.result.check("website-exposure-probe", MODULE, "failed", f"only {probed}/{len(EXPOSURE_PATHS)} paths probed", required=True)
+                ctx.result.check("website-exposure-probe", MODULE, "failed", f"only {probed}/{total} paths probed", required=True)
         else:
             ctx.result.check("website-exposure-probe", MODULE, "skipped", "use --level safe-probe to check /.env, /.git etc.")
         ctx.result.stats["website"]["requests"] = client.count

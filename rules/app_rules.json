@@ -1171,6 +1171,70 @@
    "fix": "生产关闭（Next: productionBrowserSourceMaps: false；Vite: build.sourcemap: false 或 'hidden' 并且不部署 .map）；需要错误追踪时把 source map 只上传到 Sentry 等平台。",
    "verify": "生产环境访问 https://你的域名/_next/static/.../xxx.js.map 或 /assets/xxx.js.map，应返回 404。",
    "status": "Suspected"
+  },
+  {
+   "id": "DEPLOY-DBADMIN-001",
+   "scanner": "deployment",
+   "exts": [
+    ".yml",
+    ".yaml"
+   ],
+   "title": "Database admin UI deployed (adminer / phpMyAdmin / pgAdmin / mongo-express)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-306",
+   "owasp": "A02:2025",
+   "window": 12,
+   "path_include": "compose|k8s|kube|helm|deploy|manifests|charts|docker",
+   "pattern": "image:\\s*['\\\"]?(adminer|phpmyadmin(/phpmyadmin)?|dpage/pgadmin4|mongo-express|rediscommander/redis-commander|redis-commander|sosedoff/pgweb|portainer/portainer(-ce)?)\\b",
+   "suppress_window": "['\\\"]?127\\.0\\.0\\.1:\\d+:|profiles\\s*:\\s*\\[?\\s*['\\\"]?(dev|debug|tools|local)",
+   "cause": "部署配置里包含数据库管理界面容器，且没看到它只绑定在 127.0.0.1 或只在开发 profile 中启用。",
+   "impact": "管理界面暴露到公网后，攻击者可以撞库登录或利用面板漏洞，直接拿到整个数据库。",
+   "fix": "生产 compose / k8s 中移除这些服务；确需使用时 ports 写成 \"127.0.0.1:8080:8080\"、放进 profiles: [dev]，或只通过 SSH 隧道 / VPN 访问。",
+   "verify": "在生产服务器上 docker compose ps / kubectl get svc 确认没有对外的管理面板；从外网访问对应端口应连接失败。",
+   "status": "Suspected"
+  },
+  {
+   "id": "DEPLOY-S3-001",
+   "scanner": "deployment",
+   "exts": [
+    ".tf",
+    ".json",
+    ".yaml",
+    ".yml"
+   ],
+   "title": "S3 / object storage bucket configured as public-read",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-284",
+   "owasp": "A02:2025",
+   "pattern": "acl\\s*=\\s*\\\"public-read\\\"|block_public_(acls|policy)\\s*=\\s*false|restrict_public_buckets\\s*=\\s*false|ignore_public_acls\\s*=\\s*false|AccessControl\\s*:\\s*PublicRead\\b|['\\\"]?BlockPublic(Acls|Policy)['\\\"]?\\s*:\\s*false",
+   "cause": "基础设施代码把存储桶设为公开读，或关闭了 Block Public Access。",
+   "impact": "桶里所有对象都能被任何人列出 / 下载；如果混放了用户上传、备份或日志，就会整体泄露。静态网站桶公开是正常的。",
+   "fix": "只有纯静态资源桶才公开（更推荐 CloudFront + OAC，桶本身保持私有）；用户文件、备份、日志用私有桶 + 预签名 URL；保持账号级 Block Public Access 开启。",
+   "verify": "在云控制台 / aws s3api get-public-access-block 确认设置；用未登录请求访问一个私密对象应返回 403（云端配置见人工核查清单 MANUAL-CLOUD）。"
+  },
+  {
+   "id": "DEPLOY-S3-002",
+   "scanner": "deployment",
+   "exts": [
+    ".tf",
+    ".json",
+    ".yaml",
+    ".yml"
+   ],
+   "title": "Object storage bucket writable by anyone",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-732",
+   "owasp": "A02:2025",
+   "pattern": "acl\\s*=\\s*\\\"public-read-write\\\"|AccessControl\\s*:\\s*PublicReadWrite\\b|\\\"Principal\\\"\\s*:\\s*(\\\"\\*\\\"|\\{\\s*\\\"AWS\\\"\\s*:\\s*\\\"\\*\\\"\\s*\\})[^\\n]{0,200}s3:(Put|Delete)Object|allUsers[^\\n]{0,80}(objectCreator|objectAdmin|storage\\.admin|WRITER)",
+   "cause": "存储桶策略允许任何人写入或删除对象（public-read-write、Principal \"*\" + s3:PutObject、GCS allUsers 写权限）。",
+   "impact": "任何人都能往桶里上传恶意文件 / 钓鱼页（用你的域名分发）、覆盖网站资源（供应链投毒）或删除数据，还会产生存储与流量费用。",
+   "fix": "去掉公共写权限；上传走服务端签发的、限定路径和大小的预签名 URL。",
+   "verify": "用未授权身份 PUT 一个测试对象，应返回 403。",
+   "status": "Suspected"
   }
  ]
 }

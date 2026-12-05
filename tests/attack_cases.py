@@ -226,3 +226,21 @@ case("DEPLOY-SRCMAP-001",
      {"next.config.js": "module.exports = { productionBrowserSourceMaps: true };\n"},
      {"next.config.js": "module.exports = { productionBrowserSourceMaps: false };\n"},
      mode="scan-deployment")
+
+# ----------------------------------------------------------------- deployment
+case("DEPLOY-DBADMIN-001",
+     {"docker-compose.yml": "services:\n  db:\n    image: postgres:16\n  adminer:\n    image: adminer\n    ports:\n      - \"8080:8080\"\n"},
+     {"docker-compose.yml": "services:\n  db:\n    image: postgres:16\n  adminer:\n    image: adminer\n    ports:\n      - \"127.0.0.1:8080:8080\"\n"},
+     mode="scan-deployment")
+case("DEPLOY-S3-001",
+     {"infra/s3.tf": "resource \"aws_s3_bucket_public_access_block\" \"b\" {\n  bucket = aws_s3_bucket.b.id\n  block_public_acls = false\n}\n"},
+     {"infra/s3.tf": "resource \"aws_s3_bucket_public_access_block\" \"b\" {\n  bucket = aws_s3_bucket.b.id\n  block_public_acls = true\n}\n"},
+     mode="scan-deployment")
+case("DEPLOY-S3-002",
+     {"infra/s3.tf": "resource \"aws_s3_bucket_acl\" \"b\" {\n  bucket = aws_s3_bucket.b.id\n  acl = \"public-read-write\"\n}\n"},
+     {"infra/s3.tf": "resource \"aws_s3_bucket_acl\" \"b\" {\n  bucket = aws_s3_bucket.b.id\n  acl = \"private\"\n}\n"},
+     mode="scan-deployment")
+case("DEPLOY-BACKUP-001",
+     {"public/backup.sql": "-- dump\nCREATE TABLE users (id int);\n", "public/index.html": "<html></html>\n"},
+     {"backups/backup.sql": "-- dump\nCREATE TABLE users (id int);\n", "public/index.html": "<html></html>\n"},
+     mode="scan-deployment")
