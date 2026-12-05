@@ -119,7 +119,7 @@ A separate reviewer (who had not written the code) audited it adversarially, rep
 - Real runs of osv-scanner, gitleaks, semgrep/opengrep, bandit, trivy and ZAP (not installed). Their JSON parsing is written to documented formats but untested against real output.
 - macOS / Windows behaviour (no `unshare`: adapters are refused by design; not exercised there).
 - Website scanning against real HTTPS sites (only a local HTTP test server; TLS checks not exercised end-to-end).
-- Claude Code / Codex / Cursor loading the skill interactively (SKILL.md frontmatter follows the Agent Skills spec; loading was not tested in those products from this environment).
+- Loading the skill interactively in specific agent products, and driving it with specific models (DeepSeek, Doubao, Grok, Gemini, GPT, Claude, ...). SKILL.md follows the Agent Skills spec and is plain Markdown with no vendor-specific tool names; the CLI is model-independent. A real end-to-end run was done only in this Claude session.
 - Running as a non-root user (container runs as root; Guardian warns about this).
 
 ## 7. Known limitations and residual risk

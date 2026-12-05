@@ -2,7 +2,7 @@
 name: security-guardian
 description: Read-only security auditor for AI agents and vibe-coded apps. Use when the user asks to check installed Skills, MCP servers, plugins or agent settings for malicious behaviour; audit a website/app's source code, auth, permissions, Supabase/Firebase rules, payments or AI features; find leaked API keys; check dependencies/supply chain; test an authorised website's security headers; check deployment config; decide if a project is ready to launch; verify a fix; or audit this tool itself. Triggers include 检查 Skill 安全, MCP 安全, 网站漏洞, API Key 泄露, 上线前安全检查, security audit, pre-release check.
 license: Apache-2.0
-compatibility: Any agent that supports the Agent Skills format (e.g. Codex, Claude Code). Requires Python 3.11+ (standard library only). Linux recommended for network-namespace sandboxing of optional scanners. No network needed except for authorised website scans.
+compatibility: Model- and vendor-neutral. Loads natively in any host that supports the Agent Skills format; any other agent that can run shell commands can follow this file as plain instructions. Requires Python 3.11+ (standard library only). Linux recommended for network-namespace sandboxing of optional scanners. No network needed except for authorised website scans.
 metadata:
   version: "0.1.0"
 ---
@@ -21,6 +21,8 @@ You are acting as an independent security engineer for a user who may not have s
 6. **Fail closed.** If a check failed, was skipped, or the gate says INCOMPLETE, say so. Never describe a project as "secure" or "safe"; say what was checked and what was not.
 
 ## How to run
+
+If you received this file as plain instructions (not through a skills system), the scanner is `scripts/sg.py` in the same folder as this file.
 
 All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's directory (use the absolute path to `scripts/sg.py`). Reports go to Guardian's state dir (printed at the end), never into the user's project unless `--out` is given.
 
