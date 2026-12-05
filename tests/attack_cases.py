@@ -244,3 +244,15 @@ case("DEPLOY-BACKUP-001",
      {"public/backup.sql": "-- dump\nCREATE TABLE users (id int);\n", "public/index.html": "<html></html>\n"},
      {"backups/backup.sql": "-- dump\nCREATE TABLE users (id int);\n", "public/index.html": "<html></html>\n"},
      mode="scan-deployment")
+
+# ----------------------------------------------------------------- abuse / resource exhaustion
+case("BL-EMAIL-001",
+     {"api/invite.js": "app.post('/invite', async (req, res) => {\n  await transporter.sendMail({ to: req.body.email, subject: 'Join us', text: 'hi' });\n  res.end();\n});\n"},
+     {"api/invite.js": "const rateLimit = require('express-rate-limit');\napp.post('/invite', rateLimit({ windowMs: 60000, max: 3 }), async (req, res) => {\n  await transporter.sendMail({ to: req.body.email, subject: 'Join us', text: 'hi' });\n});\n"})
+case("BL-SMS-001",
+     {"api/sms.js": "const twilio = require('twilio')(sid, token);\napp.post('/send-code', async (req, res) => {\n  await twilio.messages.create({ to: req.body.phone, from: FROM, body: code });\n});\n"},
+     {"api/sms.js": "const twilio = require('twilio')(sid, token);\napp.post('/send-code', limiter, async (req, res) => {\n  await twilio.messages.create({ to: req.body.phone, from: FROM, body: code });\n});\n"})
+case("JS-BODY-001",
+     {"server/app.js": "app.use(express.json({ limit: '100mb' }));\n"},
+     {"server/app.js": "app.use(express.json({ limit: '1mb' }));\n"})
+

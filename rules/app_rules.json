@@ -1235,6 +1235,63 @@
    "fix": "去掉公共写权限；上传走服务端签发的、限定路径和大小的预签名 URL。",
    "verify": "用未授权身份 PUT 一个测试对象，应返回 403。",
    "status": "Suspected"
+  },
+  {
+   "id": "BL-EMAIL-001",
+   "scanner": "business_logic",
+   "title": "Email-sending endpoint without rate limit / captcha",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-799",
+   "owasp": "A06:2025",
+   "pattern": "\\b(sendMail|sendEmail|send_email|send_mail|send_mass_mail)\\s*\\(|\\bemails\\.send\\(|sgMail\\.send\\(|\\bmg\\.messages\\.create\\(|postmark[\\w.]*\\.sendEmail|SendEmailCommand\\(|EmailMessage\\([^\\n]*\\)\\.send",
+   "requires": [
+    "req\\.|request\\.|export\\s+(async\\s+)?function\\s+(POST|GET)|@(app|router|bp)\\.(post|route|get)|\\.post\\s*\\("
+   ],
+   "suppress_file": "rateLimit|ratelimit|RateLimit|rate_limit|limiter|throttle|slowapi|Ratelimit|upstash|express-rate-limit|cooldown|cool_down|resend_after|last_sent|lastSent|sent_at|sentAt|turnstile|recaptcha|hcaptcha|captcha|quota",
+   "cause": "接口会触发发邮件（注册验证、找回密码、邀请、联系表单），同一文件里没看到限流、冷却时间或人机验证。",
+   "impact": "脚本可以反复调用：对任意邮箱轰炸（邮件炸弹）、耗尽发信额度、发信域名被判为垃圾邮件导致正常邮件进垃圾箱。",
+   "fix": "按 IP + 收件地址 + 账号限流（如每地址 60 秒 1 封、每小时 5 封）；公开表单加 Turnstile / reCAPTCHA；收件人尽量是已登录用户自己。",
+   "verify": "对同一邮箱在 1 分钟内连续触发 10 次，应在第 2 次后被拒绝（429）。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-SMS-001",
+   "scanner": "business_logic",
+   "title": "SMS-sending endpoint without rate limit / captcha (SMS pumping)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-799",
+   "owasp": "A06:2025",
+   "pattern": "\\bmessages\\.create\\(\\s*\\{[^\\n]*\\bto\\s*:|verifications\\.create\\(|\\bsns\\.publish\\([^\\n]*PhoneNumber|PublishCommand\\([^\\n]*PhoneNumber|\\b(sendSms|send_sms|sendSMS|SendSms)\\s*\\(|messages\\.create\\([^\\n]*\\bto\\s*=",
+   "requires": [
+    "req\\.|request\\.|export\\s+(async\\s+)?function\\s+(POST|GET)|@(app|router|bp)\\.(post|route|get)|\\.post\\s*\\(",
+    "twilio|sns|vonage|nexmo|messagebird|sms|aliyun|tencentcloud|plivo|sinch"
+   ],
+   "suppress_file": "rateLimit|ratelimit|RateLimit|rate_limit|limiter|throttle|slowapi|Ratelimit|upstash|express-rate-limit|cooldown|cool_down|resend_after|last_sent|lastSent|sent_at|sentAt|turnstile|recaptcha|hcaptcha|captcha|quota",
+   "cause": "接口会发送短信（验证码、通知），同一文件里没看到限流、冷却或人机验证。",
+   "impact": "短信轰炸与“短信刷量”（SMS pumping）：攻击者用脚本向高价国际号码批量发短信，一晚上可能产生数千到数万美元账单。",
+   "fix": "按 IP + 手机号 + 账号限流，60 秒冷却；加人机验证；在短信服务商后台关闭不需要的国家 / 地区并设置消费上限（Twilio Verify Fraud Guard 等）。",
+   "verify": "对同一手机号连续请求发送验证码 5 次，第 2 次起应被拒绝；检查短信服务商后台的地区白名单与消费上限。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-BODY-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "Request body size limit raised very high",
+   "severity": "Medium",
+   "confidence": "high",
+   "cwe": "CWE-770",
+   "owasp": "A06:2025",
+   "pattern": "(limit|bodySizeLimit|sizeLimit|bodyLimit|maxBodySize)\\s*:\\s*(['\\\"`](\\d{3,}\\s*mb|\\d+\\s*gb|[5-9]\\d\\s*mb)['\\\"`]|\\d{8,}|Infinity)",
+   "cause": "请求体大小上限被调到很大（例如 50mb、100mb 以上）。",
+   "impact": "几个并发的大请求就能占满内存或带宽（JSON 解析还会放大内存占用），导致服务卡死或扩容账单上涨。",
+   "fix": "普通 JSON 接口保持默认（express 100kb）或几 MB 以内；大文件走直传对象存储（预签名 URL），不要经过 API 的 JSON body。",
+   "verify": "向接口发送超过合理上限的请求体，应返回 413。",
+   "status": "Suspected"
   }
  ]
 }
