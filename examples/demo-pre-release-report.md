@@ -1,7 +1,7 @@
 # Security Guardian 安全审计报告 / Security Report
 
-- **审计目标 Target:** `<demo-vulnerable-app>`
-- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-04T23:35:03Z → 2026-12-04T23:35:03Z
+- **审计目标 Target:** `my-vibe-app`
+- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T01:31:42Z → 2026-12-05T01:31:42Z
 - **工具 Tool:** security-guardian 0.1.0
 - **检测引擎 Engines:** built-in rules only (no optional engines installed)
 
@@ -228,7 +228,7 @@
 - **证据 Evidence:** `create policy "all" on public.notes for all using (true);`
 - **标准 Refs:** CWE-284 A01:2025
 - **原因 Cause:** Policy expression is literally true.
-- **影响 Impact:** RLS is enabled but grants access to all rows for everyone.
+- **影响 Impact:** Everyone (including anonymous users with the anon key) can modify every row.
 - **修复 Fix:** Use auth.uid() = user\_id (and a role check for admin access).
 
 ### [Critical] Payment webhook without signature verification

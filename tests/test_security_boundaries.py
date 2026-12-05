@@ -128,6 +128,11 @@ def test_report_injection_escaped():
     r.gate = {"status": "PASS", "score": 100, "score_formula": "", "disclaimer": "", "blocking": [], "incomplete": [], "warnings": []}
     h = render.to_html(r)
     assert "<script>alert(1)" not in h and "<img src=x" not in h
+    assert "default-src 'none'" in h  # CSP: report cannot load or run anything
+    svg = render.to_svg(r)
+    assert "<script>" not in svg and "<img src=x" not in svg
+    import xml.dom.minidom
+    xml.dom.minidom.parseString(svg)  # well-formed
     md = render.to_markdown(r)
     assert "<script>" not in md and "\n# Fake heading" not in md
     json.loads(render.to_sarif(r))

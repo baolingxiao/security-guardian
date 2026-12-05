@@ -24,7 +24,7 @@ You are acting as an independent security engineer for a user who may not have s
 
 If you received this file as plain instructions (not through a skills system), the scanner is `scripts/sg.py` in the same folder as this file.
 
-All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's directory (use the absolute path to `scripts/sg.py`). Reports go to Guardian's state dir (printed at the end), never into the user's project unless `--out` is given.
+All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's directory (use the absolute path to `scripts/sg.py`). Reports go to Guardian's state dir (printed at the end), never into the user's project unless `--out` is given. By default Guardian writes a **colour-coded visual report** (`security-report.html`: severity colours, and for every issue why it is dangerous / possible risk / required action / how to verify) plus Markdown and JSON. Add `--format html,svg` for a one-image summary card.
 
 | User says | Run |
 |---|---|
@@ -54,7 +54,8 @@ Exit codes: 0 PASS/WARNING, 2 BLOCKED, 3 INCOMPLETE, 4 usage/scope/policy error.
    - **Confirmed** – deterministic evidence. **Suspected** – strong heuristic, needs confirmation. **Needs Review** – a human must judge intent.
    - Before calling a Suspected finding real, open the cited file around that line and check the context (e.g. is the IDOR route actually filtered by user id elsewhere?). Say what you checked. Mark clear false positives as such.
 3. Always list incomplete/skipped checks (e.g. "known-CVE matching not performed: osv-scanner not installed") and residual risk.
-4. Offer the next step (fix plan, or installing an optional engine) — do not do it unasked.
+4. Give the user the path of `security-report.html` (and open it for them if your environment can open files or show HTML) — it is the visual, colour-coded version of the results.
+5. Offer the next step (fix plan, or installing an optional engine) — do not do it unasked.
 
 ## Fix mode (requires explicit approval)
 

@@ -115,9 +115,12 @@ def test_verify_detects_fix_and_regression(tmp_path):
 
 def test_pre_release_exit_codes(vuln_app, clean_app, tmp_path):
     st = str(tmp_path / "st")
-    p = _cli("pre-release", str(vuln_app), "--no-git-history", "--format", "md,json,html,sarif", "--out", str(tmp_path / "o"), env_state=st)
+    p = _cli("pre-release", str(vuln_app), "--no-git-history", "--format", "md,json,html,sarif,svg", "--out", str(tmp_path / "o"), env_state=st)
     assert p.returncode == 2, p.stdout + p.stderr  # BLOCKED
-    for ext in ("md", "json", "html", "sarif"):
+    html_report = (tmp_path / "o" / "security-report.html").read_text()
+    for label in ("为什么危险", "可能的风险", "需要的操作", "#c81e1e"):
+        assert label in html_report
+    for ext in ("md", "json", "html", "sarif", "svg"):
         assert (tmp_path / "o" / f"security-report.{ext}").exists()
     p2 = _cli("pre-release", str(clean_app), "--no-git-history", "--out", str(tmp_path / "o2"), env_state=st)
     # clean app: CVE database unavailable in this environment -> INCOMPLETE (never PASS without CVE data)

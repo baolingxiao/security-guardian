@@ -126,39 +126,13 @@ def to_markdown(r: ScanResult) -> str:
 
 
 def to_html(r: ScanResult) -> str:
-    d = r.to_dict()
-    e = html.escape
-    g = d["gate"] or {}
-    color = {"Critical": "#7f1d1d", "High": "#b91c1c", "Medium": "#b45309", "Low": "#1d4ed8", "Informational": "#475569"}
-    rows = []
-    for f in d["findings"]:
-        loc = f"{f['file']}:{f['line']}" if f.get("line") else (f.get("file") or "")
-        rows.append(
-            f"<details><summary><b style='color:{color[f['severity']]}'>[{e(f['severity'])}]</b> {e(f['title'])} "
-            f"<span class='st'>{e(f['status'])}</span> <code>{e(loc)}</code></summary>"
-            f"<dl><dt>Rule</dt><dd><code>{e(f['rule_id'])}</code> {e(f.get('cwe') or '')} {e(f.get('owasp') or '')}</dd>"
-            f"<dt>Evidence</dt><dd><code>{e(f.get('evidence') or '')}</code></dd>"
-            f"<dt>Cause</dt><dd>{e(f.get('cause') or '')}</dd><dt>Impact</dt><dd>{e(f.get('impact') or '')}</dd>"
-            f"<dt>Fix</dt><dd>{e(f.get('recommendation') or '')}</dd><dt>Verify</dt><dd>{e(f.get('verify_hint') or '')}</dd></dl></details>")
-    checks = "".join(f"<tr><td>{e(c['name'])}</td><td>{e(c['module'])}</td><td>{e(c['state'])}</td><td>{e(c['detail'][:300])}</td></tr>" for c in d["checks"])
-    return f"""<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Security Guardian Report</title>
-<style>body{{font:15px/1.5 system-ui,sans-serif;max-width:1000px;margin:2rem auto;padding:0 1rem;color:#0f172a}}
-code{{background:#f1f5f9;padding:1px 4px;border-radius:4px;word-break:break-all}}details{{border:1px solid #e2e8f0;border-radius:8px;margin:.4rem 0;padding:.5rem .8rem}}
-.st{{font-size:12px;background:#e2e8f0;border-radius:10px;padding:1px 8px;margin-left:6px}}dt{{font-weight:600;margin-top:.3rem}}
-table{{border-collapse:collapse;width:100%;font-size:13px}}td,th{{border:1px solid #e2e8f0;padding:4px 6px;text-align:left;vertical-align:top}}
-.gate{{font-size:1.4rem;font-weight:700}}</style></head><body>
-<h1>Security Guardian 安全审计报告</h1>
-<p>Target <code>{e(d['target'])}</code> · Mode <b>{e(d['mode'])}</b> · {e(d['started'])} → {e(d['finished'])}</p>
-<p class="gate">Release gate: {e(g.get('status', 'n/a'))} — {e(GATE_ZH.get(g.get('status', ''), ''))}</p>
-<p>Advisory score {e(str(g.get('score', 'n/a')))}/100. {e(g.get('score_formula', ''))}</p>
-<p><i>{e(g.get('disclaimer', ''))}</i></p>
-<h2>Findings ({len(d['findings'])})</h2>{''.join(rows) or '<p>No findings in the checks that ran.</p>'}
-<h2>Coverage</h2><table><tr><th>Check</th><th>Module</th><th>State</th><th>Detail</th></tr>{checks}</table>
-<h2>Errors</h2><ul>{''.join(f'<li><code>{e(x)}</code></li>' for x in d['errors']) or '<li>none</li>'}</ul>
-<h2>Warnings</h2><ul>{''.join(f'<li>{e(x)}</li>' for x in d['warnings']) or '<li>none</li>'}</ul>
-</body></html>"""
+    from .visual import to_html as _v
+    return _v(r)
+
+
+def to_svg(r: ScanResult) -> str:
+    from .visual import to_svg as _v
+    return _v(r)
 
 
 def to_sarif(r: ScanResult) -> str:

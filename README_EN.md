@@ -74,7 +74,11 @@ python3 $SG self-audit
 
 Exit codes: `0` PASS or WARNING · `2` BLOCKED · `3` INCOMPLETE · `4` usage/scope/policy error.
 
-Report formats: Markdown (bilingual, plain-language), JSON, HTML (escaped, CSP-locked), SARIF 2.1.0 (GitHub code scanning).
+Report formats: **colour-coded visual HTML** (default; every issue shows severity colour, why it is dangerous, possible risk, required action, how to verify — escaped and CSP-locked), an **SVG summary card** (`--format svg`), Markdown, JSON, SARIF 2.1.0.
+
+![Visual report](docs/images/report-overview.png)
+
+![Finding card](docs/images/report-finding.png)
 
 ## Optional engines (recommended)
 

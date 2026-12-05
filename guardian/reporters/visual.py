@@ -1,0 +1,258 @@
+"""Visual reports: a colour-coded HTML dashboard and an SVG summary card.
+
+Design rules:
+  * self-contained (no external fonts, scripts, images) and locked down with
+    CSP `default-src 'none'` - safe to open even though it quotes hostile content
+  * everything that came from scanned material is HTML-escaped
+  * every finding is shown as: severity colour + status, then
+    为什么危险 (cause) / 可能的风险 (impact) / 需要的操作 (fix) / 如何确认已修复 (verify)
+"""
+from __future__ import annotations
+
+import html
+from collections import Counter
+
+from .. import __version__
+from ..core.findings import SEVERITIES, SEVERITY_RANK, ScanResult
+
+E = html.escape
+
+SEV = {
+    "Critical": {"zh": "严重", "color": "#c81e1e", "bg": "#fde8e8", "icon": "⛔",
+                 "plain": "可以被直接利用，后果严重（数据泄露、被接管、资金损失）。上线前必须修复。"},
+    "High": {"zh": "高危", "color": "#e8590c", "bg": "#fff0e6", "icon": "🔴",
+             "plain": "风险很高，攻击者稍加努力就能利用。应尽快修复。"},
+    "Medium": {"zh": "中危", "color": "#c28a00", "bg": "#fff8db", "icon": "🟠",
+               "plain": "在特定条件下可被利用，或会放大其他漏洞的影响。建议在上线前处理。"},
+    "Low": {"zh": "低危", "color": "#1c64f2", "bg": "#e8f0fe", "icon": "🔵",
+            "plain": "影响有限或需要特殊前提，可排期处理。"},
+    "Informational": {"zh": "提示", "color": "#6b7280", "bg": "#f1f3f5", "icon": "⚪",
+                      "plain": "不是漏洞，是改进建议。"},
+}
+STATUS = {
+    "Confirmed": ("已确认", "✔", "证据本身就是缺陷，不需要再猜。"),
+    "Suspected": ("高度疑似", "?", "很可能是真的，但需要结合上下文确认。"),
+    "Needs Review": ("需人工判断", "👁", "取决于你的业务意图，只有你能判断。"),
+    "False Positive": ("误报", "✕", "已被标记为误报。"),
+    "Not Tested": ("未测试", "∅", "本次没有重新检查到这一项。"),
+    "Not Applicable": ("不适用", "—", ""),
+    "Fixed": ("已修复", "✓", "复扫时已消失，但相关检查未完整运行。"),
+    "Verified": ("已修复并验证", "✓✓", "复扫时已消失，且相关检查完整运行。"),
+}
+GATE = {
+    "PASS": ("#0e9f6e", "通过", "要求范围内的检查都已完成，没有命中阻断规则。这不等于绝对安全。"),
+    "WARNING": ("#c28a00", "警告", "没有阻断级问题，但有需要你确认的风险。"),
+    "BLOCKED": ("#c81e1e", "阻止上线", "存在不满足上线条件的漏洞，修复前不要上线。"),
+    "INCOMPLETE": ("#4b5563", "检查不完整", "有必要的检查没有完成，无法判断能否上线。"),
+}
+OPEN = ("Confirmed", "Suspected", "Needs Review")
+CHECK_STATE = {"completed": ("完成", "#0e9f6e"), "failed": ("失败", "#c81e1e"), "skipped": ("跳过", "#c28a00"),
+               "not_applicable": ("不适用", "#6b7280")}
+
+CSS = """
+:root{--fg:#111827;--muted:#6b7280;--bg:#f6f7f9;--card:#fff;--line:#e5e7eb;--code:#f3f4f6}
+@media (prefers-color-scheme:dark){:root{--fg:#e5e7eb;--muted:#9ca3af;--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--code:#11141a}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",Roboto,sans-serif}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px}
+header h1{margin:0;font-size:24px}header .meta{color:var(--muted);font-size:13px;margin-top:4px;word-break:break-all}
+.gate{display:flex;gap:24px;align-items:center;border-radius:16px;padding:22px 26px;color:#fff;margin:20px 0}
+.gate .big{font-size:30px;font-weight:800;letter-spacing:.5px}.gate .sub{opacity:.95;margin-top:2px}
+.ring{flex:none;width:104px;height:104px;border-radius:50%;display:grid;place-items:center}
+.ring>div{width:80px;height:80px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:24px;line-height:1.1;text-align:center}
+.ring small{display:block;font-size:11px;font-weight:600;opacity:.8}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:8px 0 10px}
+.tile{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--card)}
+.tile .n{font-size:28px;font-weight:800}.tile .l{font-size:13px;font-weight:700}
+.bar{display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--line);margin:6px 0 22px}
+h2{font-size:18px;margin:30px 0 12px}
+.top{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 16px}
+.top li{margin:8px 0}
+.sec{border-radius:14px;margin:14px 0;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.sec>summary{cursor:pointer;list-style:none;padding:12px 16px;font-weight:800;display:flex;justify-content:space-between;align-items:center}
+.sec>summary::-webkit-details-marker{display:none}
+.sec .desc{font-weight:500;font-size:13px;opacity:.85}
+.card{border-top:1px solid var(--line);padding:16px 18px 18px 18px;border-left:6px solid}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap}
+.st-solid{color:#fff}.st-dash{border:1.5px dashed}.st-line{border:1.5px solid}
+.rid{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+.title{font-size:17px;font-weight:800;margin:8px 0 2px}
+.loc{font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);word-break:break-all}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.box{border-radius:10px;padding:10px 12px;background:var(--code)}
+.box b{display:block;font-size:12px;letter-spacing:.3px;margin-bottom:3px}
+.box p{margin:0;font-size:14px}
+.ev{margin-top:10px;font-size:12px;color:var(--muted)}
+.ev code{display:block;margin-top:4px;padding:8px 10px;border-radius:8px;background:var(--code);color:var(--fg);font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--card);border-radius:12px;overflow:hidden}
+td,th{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}th{font-size:12px;color:var(--muted)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.legend div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.legend p{margin:6px 0}
+.alert{border-radius:12px;padding:12px 16px;margin:8px 0;border:1px solid var(--line);background:var(--card)}
+footer{color:var(--muted);font-size:12px;margin-top:30px}
+@media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.grid,.legend{grid-template-columns:1fr}.gate{flex-direction:column;align-items:flex-start}}
+@media print{.sec{break-inside:avoid}details{display:block}}
+"""
+
+
+def _status_pill(status: str, color: str) -> str:
+    zh, icon, _ = STATUS.get(status, (status, "", ""))
+    if status == "Confirmed":
+        return f'<span class="pill st-solid" style="background:{color}">{icon} {zh}</span>'
+    if status == "Suspected":
+        return f'<span class="pill st-dash" style="border-color:{color};color:{color}">{icon} {zh}</span>'
+    if status in ("Fixed", "Verified"):
+        return f'<span class="pill st-solid" style="background:#0e9f6e">{icon} {zh}</span>'
+    return f'<span class="pill st-line" style="border-color:{color};color:{color}">{icon} {zh}</span>'
+
+
+def _card(f: dict) -> str:
+    s = SEV[f["severity"]]
+    loc = f"{f['file']}:{f['line']}" if f.get("line") else (f.get("file") or "（无具体文件）")
+    refs = " · ".join(E(x) for x in (f.get("cwe"), f.get("owasp")) if x)
+    boxes = []
+    for label, key in (("🔥 为什么危险", "cause"), ("⚠️ 可能的风险", "impact"), ("🛠 需要的操作", "recommendation"),
+                       ("✅ 如何确认已修复", "verify_hint")):
+        if f.get(key):
+            boxes.append(f'<div class="box"><b style="color:{s["color"]}">{label}</b><p>{E(f[key])}</p></div>')
+    ev = f'<div class="ev">原文证据（来自被扫描文件，属不可信内容，仅供参考）<code>{E(f["evidence"])}</code></div>' if f.get("evidence") else ""
+    note = ""
+    if f.get("extra", {}).get("note"):
+        note = f'<div class="ev">备注：{E(str(f["extra"]["note"]))}</div>'
+    return (f'<div class="card" style="border-left-color:{s["color"]}">'
+            f'<div class="row"><span class="pill st-solid" style="background:{s["color"]}">{s["icon"]} {s["zh"]} {E(f["severity"])}</span>'
+            f'{_status_pill(f["status"], s["color"])}'
+            f'<span class="pill st-line" style="border-color:var(--line);color:var(--muted)">置信度 {E(f.get("confidence", ""))}</span>'
+            f'<span class="rid">{E(f["rule_id"])}{" · " + refs if refs else ""}</span></div>'
+            f'<div class="title">{E(f["title"])}</div><div class="loc">📍 {E(loc)}</div>'
+            f'<div class="grid">{"".join(boxes)}</div>{ev}{note}</div>')
+
+
+def to_html(r: ScanResult) -> str:
+    d = r.to_dict()
+    g = d.get("gate") or {}
+    findings = d["findings"]
+    open_f = [f for f in findings if f["status"] in OPEN]
+    done_f = [f for f in findings if f["status"] in ("Fixed", "Verified")]
+    other_f = [f for f in findings if f not in open_f and f not in done_f]
+    sev_count = Counter(f["severity"] for f in open_f)
+    total = max(1, len(open_f))
+    gcolor, gzh, gdesc = GATE.get(g.get("status", ""), ("#4b5563", "未评估", ""))
+    score = int(g.get("score", 0) or 0)
+
+    tiles = "".join(
+        f'<div class="tile" style="border-top:5px solid {SEV[s]["color"]}"><div class="n" style="color:{SEV[s]["color"]}">{sev_count.get(s, 0)}</div>'
+        f'<div class="l">{SEV[s]["icon"]} {SEV[s]["zh"]}</div><div style="font-size:12px;color:var(--muted)">{s}</div></div>' for s in SEVERITIES)
+    bar = "".join(f'<div title="{s}: {sev_count.get(s, 0)}" style="width:{100 * sev_count.get(s, 0) / total:.2f}%;background:{SEV[s]["color"]}"></div>'
+                  for s in SEVERITIES if sev_count.get(s))
+
+    prio = sorted(open_f, key=lambda f: (SEVERITY_RANK[f["severity"]], f["status"] != "Confirmed"))[:5]
+    top = "".join(
+        f'<li><span class="pill st-solid" style="background:{SEV[f["severity"]]["color"]}">{SEV[f["severity"]]["zh"]}</span> '
+        f'<b>{E(f["title"])}</b> <span class="loc">— {E((f.get("file") or "") + (":" + str(f["line"]) if f.get("line") else ""))}</span></li>'
+        for f in prio)
+
+    sections = []
+    for s in SEVERITIES:
+        items = [f for f in open_f if f["severity"] == s]
+        if not items:
+            continue
+        items.sort(key=lambda f: (f["status"] != "Confirmed", f["status"] != "Suspected", f.get("file") or ""))
+        is_open = " open" if s in ("Critical", "High") or len(open_f) <= 15 else ""
+        sections.append(
+            f'<details class="sec"{is_open}><summary style="background:{SEV[s]["bg"]};color:{SEV[s]["color"]}">'
+            f'<span>{SEV[s]["icon"]} {SEV[s]["zh"]} {s} · {len(items)} 项</span><span class="desc">{SEV[s]["plain"]}</span></summary>'
+            + "".join(_card(f) for f in items) + "</details>")
+    if done_f:
+        sections.append('<details class="sec" open><summary style="background:#def7ec;color:#0e9f6e"><span>✓ 已修复 · '
+                        f'{len(done_f)} 项</span><span class="desc">与上一次扫描相比已消失的问题</span></summary>'
+                        + "".join(_card(f) for f in done_f) + "</details>")
+    if other_f:
+        sections.append(f'<details class="sec"><summary><span>其他（误报 / 未测试）· {len(other_f)} 项</span></summary>'
+                        + "".join(_card(f) for f in other_f) + "</details>")
+
+    alerts = ""
+    if g.get("blocking"):
+        alerts += '<div class="alert" style="border-left:6px solid #c81e1e"><b>⛔ 阻止上线的原因</b><ul>' + "".join(
+            f"<li>{E(x)}</li>" for x in g["blocking"][:15]) + "</ul></div>"
+    if g.get("incomplete"):
+        alerts += '<div class="alert" style="border-left:6px solid #4b5563"><b>⏸ 没有完成的必要检查（所以不能给出"通过"）</b><ul>' + "".join(
+            f"<li>{E(x)}</li>" for x in g["incomplete"][:15]) + "</ul></div>"
+    if d["errors"] or d["warnings"]:
+        alerts += '<div class="alert"><b>ℹ️ 扫描器提示</b><ul>' + "".join(f"<li>{E(x)}</li>" for x in (d["errors"] + d["warnings"])[:20]) + "</ul></div>"
+
+    checks = "".join(
+        f'<tr><td>{E(c["name"])}</td><td>{E(c["module"])}</td><td><span class="pill st-solid" style="background:{CHECK_STATE.get(c["state"], (c["state"], "#6b7280"))[1]}">'
+        f'{CHECK_STATE.get(c["state"], (c["state"], ""))[0]}</span>{" <b>必要</b>" if c["required"] else ""}</td><td>{E(c["detail"][:300])}</td></tr>'
+        for c in d["checks"])
+
+    legend_sev = "".join(f'<p><span class="pill st-solid" style="background:{SEV[s]["color"]}">{SEV[s]["icon"]} {SEV[s]["zh"]}</span> {SEV[s]["plain"]}</p>'
+                         for s in SEVERITIES)
+    legend_st = "".join(f'<p>{_status_pill(k, "#374151")} {STATUS[k][2]}</p>' for k in ("Confirmed", "Suspected", "Needs Review", "Verified"))
+    engines = ", ".join(f"{k}: {v}" for k, v in d["engines"].items()) or "仅内置规则（未安装可选引擎）"
+
+    body = [
+        f'<header><h1>🛡️ Security Guardian 安全审计报告</h1><div class="meta">目标 {E(d["target"])} · 模式 {E(d["mode"])} · '
+        f'{E(d["started"])} → {E(d["finished"])} · 引擎 {E(engines)} · v{__version__}</div></header>',
+        f'<section class="gate" style="background:{gcolor}"><div class="ring" style="background:conic-gradient(#fff {score * 3.6}deg, rgba(255,255,255,.28) 0)">'
+        f'<div style="background:{gcolor}">{score}<small>/ 100 辅助分</small></div></div>'
+        f'<div><div class="big">{E(g.get("status", "—"))} · {gzh}</div><div class="sub">{gdesc}</div>'
+        f'<div class="sub" style="margin-top:6px">未关闭问题 {len(open_f)} 项</div></div></section>',
+        f'<div class="tiles">{tiles}</div><div class="bar">{bar}</div>', alerts,
+        f'<h2>🎯 优先修复这几项</h2><ol class="top">{top}</ol>' if top else '<h2>🎯 在已执行的检查中没有发现未关闭的问题</h2>',
+        '<h2>📋 全部问题（按危险等级）</h2>', "".join(sections) or "<p>无。</p>",
+        '<h2>📖 怎么看这份报告</h2>', f'<div class="legend"><div><b>危险等级</b>{legend_sev}</div><div><b>可信程度</b>{legend_st}'
+        f'<p style="margin-top:10px">辅助分是公开公式算出来的，只用于排优先级：{E(g.get("score_formula", ""))}</p></div></div>',
+        f'<h2>🔍 检查覆盖情况</h2><table><tr><th>检查</th><th>模块</th><th>状态</th><th>说明</th></tr>{checks}</table>',
+        f'<footer>{E(g.get("disclaimer", ""))} 没有发现问题 ≠ 绝对安全；本报告只覆盖上面列出的检查。</footer>',
+    ]
+    return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+            f'<title>Security Guardian · {E(g.get("status", ""))} · {E(d["target"])[-60:]}</title><style>{CSS}</style></head>'
+            f'<body><div class="wrap">{"".join(body)}</div></body></html>')
+
+
+def _t(s: str, n: int) -> str:
+    s = s or ""
+    return E(s if len(s) <= n else s[: n - 1] + "…")
+
+
+def to_svg(r: ScanResult) -> str:
+    """1200x630 summary card (share in chat, PRs, README). Text is escaped."""
+    d = r.to_dict()
+    g = d.get("gate") or {}
+    open_f = [f for f in d["findings"] if f["status"] in OPEN]
+    cnt = Counter(f["severity"] for f in open_f)
+    gcolor, gzh, gdesc = GATE.get(g.get("status", ""), ("#4b5563", "未评估", ""))
+    mx = max([cnt.get(s, 0) for s in SEVERITIES] + [1])
+    bars = []
+    for i, s in enumerate(SEVERITIES):
+        y = 250 + i * 52
+        w = 420 * cnt.get(s, 0) / mx
+        bars.append(f'<text x="60" y="{y + 25}" font-size="22" font-weight="700" fill="{SEV[s]["color"]}">{SEV[s]["zh"]}</text>'
+                    f'<rect x="150" y="{y + 4}" width="420" height="30" rx="8" fill="#eef0f3"/>'
+                    f'<rect x="150" y="{y + 4}" width="{max(w, 0):.1f}" height="30" rx="8" fill="{SEV[s]["color"]}"/>'
+                    f'<text x="585" y="{y + 27}" font-size="22" font-weight="800" fill="#111827">{cnt.get(s, 0)}</text>')
+    prio = sorted(open_f, key=lambda f: (SEVERITY_RANK[f["severity"]], f["status"] != "Confirmed"))[:5]
+    items = []
+    for i, f in enumerate(prio):
+        y = 268 + i * 66
+        c = SEV[f["severity"]]["color"]
+        items.append(f'<rect x="650" y="{y - 22}" width="8" height="48" rx="3" fill="{c}"/>'
+                     f'<text x="672" y="{y}" font-size="19" font-weight="700" fill="#111827">{_t(f["title"], 34)}</text>'
+                     f'<text x="672" y="{y + 22}" font-size="15" fill="#6b7280">{SEV[f["severity"]]["zh"]} · {_t((f.get("file") or "") + (":" + str(f["line"]) if f.get("line") else ""), 44)}</text>')
+    if not items:
+        items.append('<text x="650" y="300" font-size="22" fill="#6b7280">已执行的检查中没有未关闭的问题</text>')
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="-apple-system,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif">
+<rect width="1200" height="630" rx="24" fill="#ffffff"/>
+<rect width="1200" height="170" rx="24" fill="{gcolor}"/><rect y="146" width="1200" height="24" fill="{gcolor}"/>
+<text x="60" y="70" font-size="26" font-weight="700" fill="#ffffff" opacity="0.9">🛡️ Security Guardian · {_t(d["mode"], 20)}</text>
+<text x="60" y="128" font-size="48" font-weight="800" fill="#ffffff">{E(g.get("status", "—"))} · {gzh}</text>
+<text x="1140" y="80" font-size="56" font-weight="800" fill="#ffffff" text-anchor="end">{int(g.get("score", 0) or 0)}</text>
+<text x="1140" y="112" font-size="18" fill="#ffffff" text-anchor="end" opacity="0.9">/ 100 辅助分</text>
+<text x="60" y="222" font-size="20" font-weight="700" fill="#374151">未关闭问题 {len(open_f)} 项</text>
+<text x="650" y="222" font-size="20" font-weight="700" fill="#374151">优先修复</text>
+{''.join(bars)}{''.join(items)}
+<text x="60" y="600" font-size="15" fill="#9ca3af">{_t(d["target"], 80)} · {E(d["finished"])} · 没有发现问题 ≠ 绝对安全</text>
+</svg>"""

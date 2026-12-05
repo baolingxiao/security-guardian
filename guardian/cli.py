@@ -30,7 +30,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--discover", action="store_true", help="scan-skills/scan-mcp: auto-discover standard agent locations in your home dir")
     p.add_argument("--path", action="append", default=[], help="additional authorised directory (repeatable)")
     p.add_argument("--policy", help="custom policy JSON (merged over defaults)")
-    p.add_argument("--format", default="md,json", help="comma list: md,json,html,sarif")
+    p.add_argument("--format", default="html,md,json", help="comma list: html,md,json,sarif,svg (html = colour-coded visual report)")
     p.add_argument("--out", help="report directory (default: Guardian state dir, never inside the target)")
     p.add_argument("--changed-since", help="only audit files changed since this git ref (e.g. HEAD~1)")
     p.add_argument("--no-git-history", action="store_true")
@@ -126,8 +126,8 @@ def write_reports(result, fmt: str, out: str | None) -> list[Path]:
         result.warnings.append("report directory is inside the scanned target (explicitly chosen with --out)")
     files = []
     for f in [x.strip() for x in fmt.split(",") if x.strip()]:
-        content = {"md": render.to_markdown, "json": render.to_json, "html": render.to_html, "sarif": render.to_sarif}[f](result)
-        ext = {"md": "md", "json": "json", "html": "html", "sarif": "sarif"}[f]
+        content = {"md": render.to_markdown, "json": render.to_json, "html": render.to_html, "sarif": render.to_sarif, "svg": render.to_svg}[f](result)
+        ext = {"md": "md", "json": "json", "html": "html", "sarif": "sarif", "svg": "svg"}[f]
         p = outdir / f"security-report.{ext}"
         p.write_text(content, encoding="utf-8")
         files.append(p)
