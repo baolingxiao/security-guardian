@@ -9,7 +9,7 @@
 [![CI](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-76%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-238%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Model](https://img.shields.io/badge/model-agnostic-ff69b4)
 ![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-8A2BE2)
