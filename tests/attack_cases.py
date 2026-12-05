@@ -142,3 +142,26 @@ case("BL-RPC-001",
 case("BL-FIREBASE-004",
      {"firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /users/{userId} {\n      allow read: if request.auth.uid == userId;\n      allow update: if request.auth.uid == userId;\n    }\n  }\n}\n// fields: name, role, credits\n"},
      {"firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /users/{userId} {\n      allow update: if request.auth.uid == userId && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);\n    }\n  }\n}\n// fields: name, role, credits\n"})
+
+# ----------------------------------------------------------------- AI / LLM
+case("BL-AI-005",
+     {"agent/browse.ts": "import OpenAI from 'openai';\nconst html = await (await fetch(url)).text();\nconst r = await openai.chat.completions.create({ model: 'gpt-4o-mini', max_tokens: 500, tools,\n  messages: [{ role: 'user', content: 'Summarise: ' + html }] });\n"},
+     {"agent/browse.ts": "import OpenAI from 'openai';\nconst html = await (await fetch(url)).text();\nconst r = await openai.chat.completions.create({ model: 'gpt-4o-mini', max_tokens: 500, tools,\n  messages: [{ role: 'user', content: '<untrusted_document>' + html + '</untrusted_document>' }] });\n"})
+case("BL-AI-006",
+     {"components/Chat.tsx": "import { useChat } from 'ai/react';\nexport function Msg({ m }) { return <div dangerouslySetInnerHTML={{ __html: m.content }} />; }\n"},
+     {"components/Chat.tsx": "import { useChat } from 'ai/react';\nimport DOMPurify from 'isomorphic-dompurify';\nexport function Msg({ m }) { return <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(m.content) }} />; }\n"})
+case("BL-AI-007",
+     {"api/ask.py": "from openai import OpenAI\nclient = OpenAI()\ndef ask(q):\n    completion = client.chat.completions.create(model='gpt-4o-mini', max_tokens=200, messages=[{'role': 'user', 'content': q}])\n    sql = completion.choices[0].message.content\n    return cursor.execute(completion.choices[0].message.content)\n"},
+     {"api/ask.py": "from openai import OpenAI\nclient = OpenAI()\nQUERIES = {'sales': 'select sum(total) from orders where org = %s'}\ndef ask(q, org):\n    completion = client.chat.completions.create(model='gpt-4o-mini', max_tokens=200, messages=[{'role': 'user', 'content': q}])\n    key = completion.choices[0].message.content.strip()\n    return cursor.execute(QUERIES[key], (org,))\n"})
+case("BL-AI-008",
+     {"lib/bot.ts": "import Anthropic from '@anthropic-ai/sdk';\nconst system = `You are support. Use API key ${process.env.STRIPE_SECRET_KEY} when needed.`;\n"},
+     {"lib/bot.ts": "import Anthropic from '@anthropic-ai/sdk';\nconst system = `You are support. Be concise and polite.`;\n"})
+case("BL-AI-009",
+     {"app/api/chat/route.ts": "import OpenAI from 'openai';\nexport async function POST(req) {\n  const body = await req.json();\n  const model = body.model;\n  return openai.chat.completions.create({ model, max_tokens: 500, messages: body.messages });\n}\n"},
+     {"app/api/chat/route.ts": "import OpenAI from 'openai';\nconst ALLOWED_MODELS = ['gpt-4o-mini'];\nexport async function POST(req) {\n  const body = await req.json();\n  const model = body.model;\n  if (!ALLOWED_MODELS.includes(model)) return new Response('bad', { status: 400 });\n}\n"})
+case("BL-AI-010",
+     {"app/api/chat/route.ts": "import OpenAI from 'openai';\nconst openai = new OpenAI();\nexport async function POST(req) {\n  const { messages } = await req.json();\n  return Response.json(await openai.chat.completions.create({ model: 'gpt-4o-mini', max_tokens: 300, messages }));\n}\n"},
+     {"app/api/chat/route.ts": "import OpenAI from 'openai';\nimport { auth } from '@/auth';\nconst openai = new OpenAI();\nexport async function POST(req) {\n  const s = await auth();\n  if (!s) return new Response('no', { status: 401 });\n  const { messages } = await req.json();\n  return Response.json(await openai.chat.completions.create({ model: 'gpt-4o-mini', max_tokens: 300, messages }));\n}\n"})
+case("BL-AI-011",
+     {"agent/tools.ts": "export const tools = [\n  { type: 'function', function: { name: 'issue_refund', parameters: { orderId: 'string' } } },\n];\nasync function run(call) { return stripe.refunds.create({ payment_intent: call.args.orderId }); }\n"},
+     {"agent/tools.ts": "export const tools = [\n  { type: 'function', function: { name: 'issue_refund', parameters: { orderId: 'string' } } },\n];\nasync function run(call, user) {\n  const o = await getOrder(call.args.orderId);\n  if (o.ownerId !== user.id) throw new Error('forbidden');\n  return requestUserConfirmation(o);\n}\n"})
