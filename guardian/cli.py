@@ -20,7 +20,7 @@ from .reporters import render
 from .verification import gate, verify
 
 MODES = ["scan-installed", "scan-skills", "scan-mcp", "scan-code", "scan-secrets", "scan-dependencies", "scan-website", "scan-deployment",
-         "full-audit", "pre-release", "fix", "verify", "self-audit"]
+         "full-audit", "pre-release", "fix", "verify", "self-audit", "decide"]
 
 
 def parse(argv: list[str]) -> argparse.Namespace:
@@ -40,6 +40,13 @@ def parse(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--of", dest="verify_mode", default="full-audit", help="verify: which mode to re-run (default full-audit)")
     p.add_argument("--update-baseline", action="store_true", help="scan-skills: accept current files as the integrity baseline")
     p.add_argument("--suppressions", help="JSON file (outside the target) listing fingerprints to mark False Positive")
+    p.add_argument("--item", help="decide: plan item id (F3) or its key")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--accept", action="store_true", help="decide: accept the risk (needs --reason and --expires, max 90 days)")
+    g.add_argument("--false-positive", action="store_true", help="decide: mark as false positive (needs --reason)")
+    g.add_argument("--revoke", action="store_true", help="decide: withdraw an earlier decision")
+    p.add_argument("--reason", default="", help="decide: why (required)")
+    p.add_argument("--expires", help="decide: YYYY-MM-DD for risk acceptance")
     p.add_argument("--quiet", action="store_true")
     p.add_argument("--version", action="version", version=f"security-guardian {__version__}")
     return p.parse_args(argv)
@@ -101,21 +108,52 @@ def apply_suppressions(result, path: str | None) -> None:
     result.stats["suppressed"] = n
 
 
+def _last_scan(target: str) -> dict | None:
+    for m in ("pre-release", "full-audit", "scan-code", "scan-installed", "scan-secrets", "scan-dependencies", "scan-deployment",
+              "scan-skills", "scan-mcp"):
+        prev = verify.load(Path(target), m)
+        if prev:
+            return prev
+    return None
+
+
 def fix_plan(target: str, policy: Policy) -> str:
-    prev = verify.load(Path(target), "full-audit") or verify.load(Path(target), "pre-release") or verify.load(Path(target), "scan-code")
+    from .verification import plan as planmod
+    prev = _last_scan(target)
     if not prev:
-        return "No previous scan found for this target. Run `full-audit` first."
-    open_f = [f for f in prev["findings"] if f["status"] in ("Confirmed", "Suspected")]
-    open_f.sort(key=lambda f: (SEVERITY_RANK[f["severity"]], f["status"] != "Confirmed"))
-    L = ["# Remediation plan (read-only — Guardian does not edit your code)", "",
-         "Authorisation required: the agent may only apply these changes after the user explicitly approves each item.",
-         "Rules: minimal diff, no refactoring, no feature removal, commit before changing (rollback = `git revert`/`git checkout -- <file>`),",
-         "then run `verify` to confirm the fix and check for regressions.", ""]
-    for i, f in enumerate(open_f, 1):
-        loc = f"{f['file']}:{f['line']}" if f.get("line") else (f.get("file") or "")
-        L += [f"## {i}. [{f['severity']}] {f['title']}", f"- Location: `{loc}`  · Rule `{f['rule_id']}` · Status {f['status']}",
-              f"- Cause: {f['cause']}", f"- Fix: {f['recommendation']}", f"- Verify: {f['verify_hint']}", ""]
-    return "\n".join(L)
+        return "No previous scan found for this target. Run `pre-release` or `full-audit` first."
+    p = prev.get("plan") or planmod.build_plan(prev["findings"], prev.get("gate"))
+    head = ("Guardian itself never edits your code. The agent applies only the items the user chooses, one by one: minimal diff, "
+            "no refactoring, commit first (rollback = git revert), then `verify`.\n\n")
+    return head + planmod.to_markdown(p, prev.get("gate"))
+
+
+def decide(a: argparse.Namespace) -> int:
+    from .verification import decisions, plan as planmod
+    if not a.target or not a.item:
+        print("decide needs <target> --item F3 and one of --accept/--false-positive/--revoke", file=sys.stderr)
+        return 4
+    prev = _last_scan(str(Path(a.target).resolve()))
+    if not prev:
+        print("no previous scan for this target; run a scan first", file=sys.stderr)
+        return 4
+    p = prev.get("plan") or planmod.build_plan(prev["findings"], prev.get("gate"))
+    item = next((i for i in p["items"] if a.item in (i["id"], i["key"])), None)
+    if not item:
+        print(f"unknown item {a.item}", file=sys.stderr)
+        return 4
+    kind = "accept" if a.accept else "false_positive" if a.false_positive else "revoke" if a.revoke else None
+    if not kind:
+        print("choose --accept, --false-positive or --revoke", file=sys.stderr)
+        return 4
+    try:
+        e = decisions.record(Path(a.target), item["key"], kind, a.reason, a.expires, item["category"])
+    except ValueError as ex:
+        print(f"refused: {ex}", file=sys.stderr)
+        return 4
+    print(f"recorded {kind} for {item['id']} ({item['key']}) {item['title']} {('until ' + e['expires']) if e.get('expires') else ''}".strip())
+    print("re-run the scan (or `verify`) to see the updated gate. Accepted risks keep the gate at WARNING at best.")
+    return 0
 
 
 def write_reports(result, fmt: str, out: str | None) -> list[Path]:
@@ -125,7 +163,13 @@ def write_reports(result, fmt: str, out: str | None) -> list[Path]:
     if tgt and tgt.exists() and (outdir.resolve() == tgt.resolve() or tgt.resolve() in outdir.resolve().parents):
         result.warnings.append("report directory is inside the scanned target (explicitly chosen with --out)")
     files = []
-    for f in [x.strip() for x in fmt.split(",") if x.strip()]:
+    fmts = [x.strip() for x in fmt.split(",") if x.strip()]
+    if result.plan.get("items") and ("md" in fmts or "html" in fmts):
+        from .verification import plan as planmod
+        pp = outdir / "remediation-plan.md"
+        pp.write_text(planmod.to_markdown(result.plan, result.gate), encoding="utf-8")
+        files.append(pp)
+    for f in fmts:
         content = {"md": render.to_markdown, "json": render.to_json, "html": render.to_html, "sarif": render.to_sarif, "svg": render.to_svg}[f](result)
         ext = {"md": "md", "json": "json", "html": "html", "sarif": "sarif", "svg": "svg"}[f]
         p = outdir / f"security-report.{ext}"
@@ -154,6 +198,11 @@ def summary(result, files: list[Path]) -> str:
         L.append(f"  ERROR: «{clean(e, 160)}»")
     for w in result.warnings[:5]:
         L.append(f"  WARNING: «{clean(w, 160)}»")
+    pl = result.plan or {}
+    if pl.get("items"):
+        c = pl["counts"]
+        L.append(f"remediation plan: P0 must-fix {c['P0']} · P1 before release {c['P1']} · P2 planned {c['P2']} · P3 optional {c['P3']}"
+                 " -> see remediation-plan.md / the HTML report; ask the user which items to fix (packages A/B/C or item ids)")
     L.append("reports: " + ", ".join(str(p) for p in files))
     return "\n".join(L)
 
@@ -165,6 +214,8 @@ def main(argv: list[str] | None = None) -> int:
     except PolicyError as e:
         print(f"policy error (fail closed): {e}", file=sys.stderr)
         return 4
+    if a.mode == "decide":
+        return decide(a)
     if a.mode == "fix":
         if not a.target:
             print("fix needs a target", file=sys.stderr)
@@ -195,7 +246,12 @@ def main(argv: list[str] | None = None) -> int:
             verify.compare(prev, result)
         else:
             result.warnings.append("no previous scan to compare against - this run becomes the baseline")
+    if mode != "scan-website" and target:
+        from .verification import decisions
+        decisions.apply(result, Path(target))
     result.gate = gate.evaluate(result, policy.data, "pre-release" if mode == "pre-release" else mode)
+    from .verification import plan as planmod
+    result.plan = planmod.build_plan([f.to_dict() for f in result.findings], result.gate)
     if mode != "scan-website":
         verify.save(result, Path(target), mode)
     files = write_reports(result, a.format, a.out)

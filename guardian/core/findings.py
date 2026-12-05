@@ -22,6 +22,7 @@ STATUSES = [
     "Suspected",       # high-confidence heuristic, needs human confirmation
     "Needs Review",    # a risk that only a human can judge (business intent)
     "False Positive",
+    "Risk Accepted",   # user accepted the risk with a reason and an expiry (never yields PASS)
     "Not Tested",
     "Not Applicable",
     "Fixed",           # no longer present in a re-scan
@@ -124,6 +125,7 @@ class ScanResult:
     warnings: list[str] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
     gate: dict[str, Any] = field(default_factory=dict)
+    plan: dict = field(default_factory=dict)
     scanned: set[str] = field(default_factory=set)  # rel paths actually read this run (used by verify)
 
     def add(self, f: Finding) -> None:
@@ -142,6 +144,7 @@ class ScanResult:
             "engines": clean(self.engines),
             "stats": clean(self.stats),
             "gate": self.gate,
+            "plan": clean(self.plan),
             "findings": [f.to_dict() for f in sorted(self.findings, key=lambda x: (SEVERITY_RANK[x.severity], x.file or "", x.line or 0))],
             "checks": [c.to_dict() for c in self.checks],
             "errors": [clean(e, 1000) for e in self.errors],

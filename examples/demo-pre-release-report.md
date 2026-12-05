@@ -1,7 +1,7 @@
 # Security Guardian 安全审计报告 / Security Report
 
 - **审计目标 Target:** `my-vibe-app`
-- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T01:31:42Z → 2026-12-05T01:31:42Z
+- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T01:51:52Z → 2026-12-05T01:51:52Z
 - **工具 Tool:** security-guardian 0.1.0
 - **检测引擎 Engines:** built-in rules only (no optional engines installed)
 

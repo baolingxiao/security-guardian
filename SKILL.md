@@ -41,8 +41,9 @@ All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's d
 | 全面审计 | `full-audit <project>` |
 | 检查是否适合上线 | `pre-release <project> --format md,json,html,sarif` |
 | 最近一次 Git 修改是否引入漏洞 | `scan-code <project> --changed-since HEAD~1` (also `scan-secrets … --changed-since HEAD~1`) |
-| 修复漏洞 | `fix <project>` → prints a plan; see "Fix mode" |
+| 修复漏洞 / 给我修复方案 | `fix <project>` → prints the remediation plan; see "Remediation plan" |
 | 重新验证上次发现的漏洞 | `verify <project> --of full-audit` |
+| 这个风险我接受 / 这是误报 | `decide <project> --item F3 --accept --reason ... --expires YYYY-MM-DD` (or `--false-positive`) |
 | 对 Security Guardian 自身进行安全审计 | `self-audit` |
 
 Exit codes: 0 PASS/WARNING, 2 BLOCKED, 3 INCOMPLETE, 4 usage/scope/policy error.
@@ -57,12 +58,29 @@ Exit codes: 0 PASS/WARNING, 2 BLOCKED, 3 INCOMPLETE, 4 usage/scope/policy error.
 4. Give the user the path of `security-report.html` (and open it for them if your environment can open files or show HTML) — it is the visual, colour-coded version of the results.
 5. Offer the next step (fix plan, or installing an optional engine) — do not do it unasked.
 
-## Fix mode (requires explicit approval)
+## Remediation plan and fix mode (the user decides)
 
-1. Run `fix <project>` to get the prioritised plan. Show it to the user.
-2. For each item the user approves: make the **minimal** change only for that issue — no refactors, no feature removal, no architecture changes. Recommend committing first so `git diff` / `git checkout -- <file>` is the rollback.
-3. After changes run `verify <project> --of <same mode>`. Report `Verified` (gone and the module completed), `Fixed` (gone but module incomplete), still present, and any **new** findings (regressions).
-4. Secrets: deleting from code is not enough — tell the user to revoke/rotate the key at the provider and purge git history.
+Every scan with open issues also produces a **remediation plan** (`remediation-plan.md`, and a "修复方案" section in the HTML report), triaged the way professional security teams do it: contain first, then fix by priority, one work item per root cause.
+
+| Tier | Meaning | Timeline |
+|---|---|---|
+| **P0 必须修 (Act)** | exactly what blocks release (+ confirmed critical issues) | before release; containment today |
+| **P1 强烈建议 (Attend)** | high risk or core boundaries (auth, access control, payments) | before release, at most 7 days |
+| **P2 计划修 (Track\*)** | conditional / limited impact | normal iteration, ~30 days |
+| **P3 可选 (Track)** | low risk, needs human judgement, hardening | backlog or record |
+
+Packages: **A** = P0 only (minimum to lift BLOCKED) · **B** = P0 + P1 (recommended default) · **C** = everything.
+
+Workflow:
+1. After presenting the results, show the plan briefly: counts per tier, the three packages, and the P0 items in plain language (what, why, how, who). Recommend package B, but **let the user choose**. If your environment has a multiple-choice question tool, use it (options: A / B / C / choose items); otherwise ask them to reply, e.g. "按方案 B 修" or "修 F1 F3，F7 暂缓，F9 接受风险".
+2. For each chosen item:
+   - **🚨 Containment steps the user must do themselves** (revoking a key in a provider console, rotating cloud credentials): tell them exactly what to click or run and wait for confirmation. Never claim a key is revoked unless they confirm it.
+   - **Code / config changes:** make the **minimal** change for that item only: no refactors, no feature removal, no architecture changes. Recommend a commit first so `git diff` / `git checkout -- <file>` is the rollback. Show the diff.
+   - **⏳ Deferred:** do nothing; it stays open (deferring a P0 keeps the gate BLOCKED).
+   - **📝 Accept risk:** only with the user's own reason and an expiry date (max 90 days): `python3 scripts/sg.py decide <project> --item F9 --accept --reason "<their words>" --expires YYYY-MM-DD`. Leaked secrets cannot be risk-accepted. Accepted risks never produce PASS (the gate shows WARNING and lists them).
+   - **🚫 False positive:** after you verified the code context, with the user's agreement: `decide <project> --item F4 --false-positive --reason "..."`.
+3. Run `verify <project> --of <same mode>`. Report `Verified` (gone and the module completed), `Fixed` (gone but the module was incomplete), still present, and any **new** findings (regressions). Show the new gate status and the remaining plan.
+4. `fix <project>` prints the latest plan again at any time. Decisions live in Guardian's state dir, never in the user's project.
 
 ## Optional engines
 

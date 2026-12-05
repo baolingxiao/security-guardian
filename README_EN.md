@@ -67,7 +67,8 @@ python3 $SG scan-website http://localhost:3000 [--level safe-probe]
 python3 $SG scan-website https://staging.example.com --authorize staging.example.com
 python3 $SG full-audit .
 python3 $SG pre-release . --format md,json,html,sarif --out ./security-reports
-python3 $SG fix .                                  # remediation plan (read-only)
+python3 $SG fix .                                  # remediation plan: P0-P3 tiers, packages A/B/C, how to fix each item
+python3 $SG decide . --item F9 --accept --reason "..." --expires 2027-01-31   # record risk acceptance (or --false-positive)
 python3 $SG verify . --of full-audit               # re-scan and compare: Verified / Fixed / still present / new
 python3 $SG self-audit
 ```
@@ -79,6 +80,10 @@ Report formats: **colour-coded visual HTML** (default; every issue shows severit
 ![Visual report](docs/images/report-overview.png)
 
 ![Finding card](docs/images/report-finding.png)
+
+**Remediation plan.** Every report with open issues comes with `remediation-plan.md` (also visual in the HTML): containment first (e.g. revoke leaked keys before touching code), tiers modelled on CISA SSVC decisions (P0 Act = exactly what blocks release · P1 Attend · P2 Track* · P3 Track), one work item per root cause, and three packages for the user to choose from (A minimum to lift BLOCKED · B recommended P0+P1 · C everything). Each item says what happens if it is not fixed, how to fix it, who must do it, and how to verify. Risk acceptance needs a reason and an expiry (max 90 days), is impossible for leaked secrets, and never yields PASS. See [docs/remediation-methodology.md](docs/remediation-methodology.md).
+
+![Remediation plan](docs/images/remediation-plan.png)
 
 ## Optional engines (recommended)
 

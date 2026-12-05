@@ -22,7 +22,7 @@ MODULE = "self_audit"
 ROOT = Path(__file__).resolve().parents[2]
 NET_ALLOWED = {"guardian/scanners/website.py", "guardian/core/netguard.py"}
 SUBPROCESS_ALLOWED = {"guardian/core/sandbox.py"}
-WRITE_ALLOWED = {"guardian/core/sandbox.py", "guardian/core/integrity.py", "guardian/verification/verify.py", "guardian/scanners/dependencies.py", "guardian/cli.py"}
+WRITE_ALLOWED = {"guardian/verification/decisions.py", "guardian/core/sandbox.py", "guardian/core/integrity.py", "guardian/verification/verify.py", "guardian/scanners/dependencies.py", "guardian/cli.py"}
 
 
 def _f(ctx, rid, title, sev, status, rel, ev, cause, fix, line=None):

@@ -34,6 +34,7 @@ STATUS = {
     "Suspected": ("高度疑似", "?", "很可能是真的，但需要结合上下文确认。"),
     "Needs Review": ("需人工判断", "👁", "取决于你的业务意图，只有你能判断。"),
     "False Positive": ("误报", "✕", "已被标记为误报。"),
+    "Risk Accepted": ("已接受风险", "📝", "你已决定暂不修复，并写明了理由和到期日。"),
     "Not Tested": ("未测试", "∅", "本次没有重新检查到这一项。"),
     "Not Applicable": ("不适用", "—", ""),
     "Fixed": ("已修复", "✓", "复扫时已消失，但相关检查未完整运行。"),
@@ -91,7 +92,20 @@ td,th{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;verti
 .legend p{margin:6px 0}
 .alert{border-radius:12px;padding:12px 16px;margin:8px 0;border:1px solid var(--line);background:var(--card)}
 footer{color:var(--muted);font-size:12px;margin-top:30px}
-@media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.grid,.legend{grid-template-columns:1fr}.gate{flex-direction:column;align-items:flex-start}}
+.pk{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
+.pk div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13px}
+.pk div.rec{border:2px solid #0e9f6e}.pk b{font-size:15px}
+.lane{border-radius:14px;margin:12px 0;background:var(--card);border:1px solid var(--line);overflow:hidden}
+.lane summary::-webkit-details-marker{display:none}.lane header{padding:10px 16px;color:#fff;font-weight:800;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lane header span{font-weight:500;font-size:13px;opacity:.95}
+.fix{border-top:1px solid var(--line);padding:14px 18px}
+.fix .id{display:inline-block;min-width:44px;text-align:center;font-weight:900;border-radius:8px;color:#fff;padding:1px 8px;margin-right:6px}
+.fix ol{margin:4px 0 6px 18px;padding:0}.fix li{margin:2px 0}
+.fix .k{font-size:12px;font-weight:800;margin-top:8px}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.opts span{border:1px solid var(--line);border-radius:999px;padding:1px 9px;font-size:12px}
+.say{background:var(--code);border-radius:10px;padding:10px 14px;font-size:14px;margin:10px 0}
+@media (max-width:720px){.pk{grid-template-columns:1fr}.tiles{grid-template-columns:repeat(2,1fr)}.grid,.legend{grid-template-columns:1fr}.gate{flex-direction:column;align-items:flex-start}}
 @media print{.sec{break-inside:avoid}details{display:block}}
 """
 
@@ -127,6 +141,49 @@ def _card(f: dict) -> str:
             f'<span class="rid">{E(f["rule_id"])}{" · " + refs if refs else ""}</span></div>'
             f'<div class="title">{E(f["title"])}</div><div class="loc">📍 {E(loc)}</div>'
             f'<div class="grid">{"".join(boxes)}</div>{ev}{note}</div>')
+
+
+def _plan_html(plan: dict, gate: dict) -> str:
+    from ..verification.plan import TIERS, ranges
+    if not plan.get("items"):
+        return ""
+    pk = "".join(
+        f'<div class="{"rec" if p["id"] == "B" else ""}"><b>方案 {p["id"]} · {E(p["name"])}</b><p style="margin:6px 0">{E(p["desc"])}</p>'
+        f'<div style="color:var(--muted)">包含 {len(p["items"])} 项：{E(ranges(p["items"]))}</div></div>' for p in plan["packages"])
+    lanes = []
+    for t, meta in TIERS.items():
+        items = [i for i in plan["items"] if i["tier"] == t]
+        if not items:
+            continue
+        cards = []
+        for it in items:
+            locs = ", ".join(it["locations"][:4]) + (f" 等 {len(it['locations'])} 处" if len(it["locations"]) > 4 else "")
+            contain = ('<div class="k" style="color:#c81e1e">🚨 先止损</div><ol>' + "".join(f"<li>{E(x)}</li>" for x in it["contain"]) + "</ol>") if it["contain"] else ""
+            steps = it["steps"] + ([f"具体到本项：{it['fix']}"] if it["fix"] else [])
+            opts = '<span>✅ 修复</span><span>⏳ 暂缓</span>' + ('<span>📝 接受风险（需理由+到期日）</span>' if it["allow_accept"] else '<span style="opacity:.6">📝 不可接受风险（只能修复）</span>') + '<span>🚫 误报</span>'
+            cards.append(
+                f'<div class="fix"><div><span class="id" style="background:{meta["color"]}">{it["id"]}</span><b>{E(it["title"])}</b> '
+                f'<span class="pill st-line" style="border-color:{SEV[it["severity"]]["color"]};color:{SEV[it["severity"]]["color"]}">{SEV[it["severity"]]["zh"]} · {E(STATUS.get(it["status"], (it["status"],))[0])}</span></div>'
+                f'<div class="loc" style="margin-top:4px">📍 {E(locs)}</div>'
+                f'<div style="font-size:13px;color:var(--muted);margin-top:4px">类别：{E(it["category_zh"])} · 谁来做：{E(it["who"])} · 工作量：{E(it["effort"])}</div>'
+                + (f'<div class="k" style="color:{meta["color"]}">⚠️ 不修的风险</div><div style="font-size:14px">{E(it["impact"])}</div>' if it["impact"] else "")
+                + contain + f'<div class="k" style="color:{meta["color"]}">🛠 怎么修</div><ol>' + "".join(f"<li>{E(x)}</li>" for x in steps) + "</ol>"
+                + (f'<div class="k" style="color:#0e9f6e">✅ 怎么确认修好了</div><div style="font-size:14px">{E(it["verify"])}</div>' if it["verify"] else "")
+                + (f'<div class="k">🔁 以后如何避免</div><div style="font-size:14px">{E(it["prevent"])}</div>' if it["prevent"] else "")
+                + f'<div class="opts">{opts}</div></div>')
+        op = " open" if t in ("P0", "P1") else ""
+        lanes.append(f'<details class="lane"{op}><summary style="list-style:none;cursor:pointer"><header style="background:{meta["color"]}">{t} · {E(meta["zh"])} · {len(items)} 项'
+                     f'<span>{E(meta["why"])} ⏱ {E(meta["when"])}</span></header></summary>{"".join(cards)}</details>')
+    accepted = ""
+    if gate.get("accepted_risks"):
+        accepted = '<div class="alert" style="border-left:6px solid #c28a00"><b>📝 你已接受的风险（未修复，到期后自动恢复为待处理）</b><ul>' + "".join(
+            f"<li>{E(x)}</li>" for x in gate["accepted_risks"]) + "</ul></div>"
+    return ('<h2>🧭 修复方案（修哪些由你决定）</h2>'
+            '<p style="margin-top:-4px">按专业安全团队的做法排序：<b>先止损</b>（例如先吊销泄露的密钥）→ 按处置决策分级（参考 CISA SSVC：Act / Attend / Track* / Track）→ '
+            '同一根因只修一次 → 修完自动复检。</p>'
+            f'<div class="pk">{pk}</div>'
+            '<div class="say">💬 直接告诉 AI 你的选择，例如：<b>“按方案 B 修”</b>，或 <b>“修 F1 F2 F5，F7 暂缓，F9 接受风险，理由是……，到 2027-01-31”</b>。'
+            'AI 会先提交当前代码以便回滚，只做最小改动，修完自动复检。</div>' + accepted + "".join(lanes))
 
 
 def to_html(r: ScanResult) -> str:
@@ -201,6 +258,7 @@ def to_html(r: ScanResult) -> str:
         f'<div class="sub" style="margin-top:6px">未关闭问题 {len(open_f)} 项</div></div></section>',
         f'<div class="tiles">{tiles}</div><div class="bar">{bar}</div>', alerts,
         f'<h2>🎯 优先修复这几项</h2><ol class="top">{top}</ol>' if top else '<h2>🎯 在已执行的检查中没有发现未关闭的问题</h2>',
+        _plan_html(d.get("plan") or {}, g),
         '<h2>📋 全部问题（按危险等级）</h2>', "".join(sections) or "<p>无。</p>",
         '<h2>📖 怎么看这份报告</h2>', f'<div class="legend"><div><b>危险等级</b>{legend_sev}</div><div><b>可信程度</b>{legend_st}'
         f'<p style="margin-top:10px">辅助分是公开公式算出来的，只用于排优先级：{E(g.get("score_formula", ""))}</p></div></div>',

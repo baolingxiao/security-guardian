@@ -54,6 +54,10 @@ def evaluate(result: ScanResult, policy: dict, mode: str) -> dict:
             reasons_incomplete.append(f"check '{c.name}' {c.state}: {c.detail[:140]}")
     if result.errors:
         reasons_incomplete.append(f"{len(result.errors)} scanner error(s) - see report")
+    accepted = [f"{f.rule_id} {f.file or ''} (until {f.extra.get('accepted_until')}): {f.extra.get('accepted_reason', '')[:80]}"
+                for f in result.findings if f.status == "Risk Accepted"]
+    if accepted:
+        reasons_warn.insert(0, f"{len(accepted)} risk(s) accepted by the user - not fixed")
     if reasons_block:
         status = "BLOCKED"
     elif reasons_incomplete:
@@ -68,6 +72,7 @@ def evaluate(result: ScanResult, policy: dict, mode: str) -> dict:
         "blocking": reasons_block[:50],
         "incomplete": reasons_incomplete[:50],
         "warnings": reasons_warn[:50],
+        "accepted_risks": accepted[:50],
         "score": score(result, incomplete),
         "score_formula": SCORE_FORMULA,
         "disclaimer": "A security gate cannot replace a professional production security assessment. "
