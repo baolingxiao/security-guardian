@@ -14,7 +14,7 @@ import ast
 import re
 from pathlib import Path
 
-from ..core.context import Context, apply_line_rules, load_rules
+from ..core.context import Context, apply_context_rules, apply_line_rules, load_context_rules, load_rules
 
 MODULE = "source_code"
 JS_EXT = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte")
@@ -319,6 +319,7 @@ def _check_call(node: ast.Call, ft: FuncTaint, add, is_route: bool, fn) -> None:
 
 def run(ctx: Context) -> None:
     js_rules = load_rules("js_rules.json")
+    ctx_rules = load_context_rules(MODULE)
     counts = {"python": 0, "js": 0}
     for ev, text in ctx.files(exts=(".py",) + JS_EXT):
         if MINIFIED.search(ev.rel):
@@ -329,6 +330,7 @@ def run(ctx: Context) -> None:
         else:
             counts["js"] += 1
             apply_line_rules(ctx, js_rules, ev, text, MODULE, status="Suspected")
+        apply_context_rules(ctx, ctx_rules, ev, text, MODULE)
     ctx.result.stats["source_files"] = counts
     ctx.result.check("source-code", MODULE, "completed", f"python={counts['python']} js/ts={counts['js']}", required=True)
     from ..adapters import bandit, semgrep

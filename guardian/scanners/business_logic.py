@@ -12,7 +12,7 @@ import json
 import re
 from pathlib import Path
 
-from ..core.context import Context, iter_lines
+from ..core.context import Context, apply_context_rules, iter_lines, load_context_rules
 
 MODULE = "business_logic"
 
@@ -279,10 +279,12 @@ def run(ctx: Context) -> None:
         for t in re.findall(r"alter\s+table\s+(?:\"?public\"?\.)?\"?([a-z_0-9]+)\"?\s+enable\s+row\s+level\s+security", text.lower()):
             rls_global[t] = True
     ctx.options["_rls_global"] = rls_global
+    ctx_rules = load_context_rules(MODULE)
     for ev, text in ctx.files(exts=exts):
         rel = ev.rel
         if "/node_modules/" in rel or rel.endswith(("package.json", "package-lock.json", "tsconfig.json")):
             continue
+        apply_context_rules(ctx, ctx_rules, ev, text, MODULE)
         if rel.endswith(".sql"):
             seen["sql"] += 1
             check_supabase_sql(ctx, rel, text)

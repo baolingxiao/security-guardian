@@ -1,0 +1,85 @@
+{
+ "_doc": "Context-aware app rules. pattern=line regex; requires=all must occur in file; suppress_file=if found anywhere in file the rule is skipped (auth/limiter/validation already present); suppress_window=same, within +-window lines. Tests: tests/attack_cases.py (one positive + one negative per id).",
+ "rules": [
+  {
+   "id": "JS-UPLOAD-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "File upload accepts any file type",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-434",
+   "owasp": "A06:2025",
+   "pattern": "\\b(multer|formidable|busboy)\\s*\\(|new\\s+(formidable\\.)?IncomingForm\\b",
+   "suppress_file": "fileFilter|file-type|fileTypeFrom(Buffer|File|Stream)|allowed_?(Mime|Types|Extensions|Ext)|ALLOWED_(MIME|TYPES|EXT)|mimetype\\s*(===|!==|\\.startsWith|\\.match)|\\.includes\\(\\s*\\w+\\.mimetype|filter\\s*:\\s*(function|\\()",
+   "cause": "上传中间件（multer / formidable / busboy）没有配置文件类型白名单，同一文件里也没找到对 mimetype 或文件头的校验。",
+   "impact": "攻击者可以上传 .html / .svg / .js 等文件。被同域名托管后会变成存储型 XSS 或钓鱼页；如果目录可执行，还可能变成 webshell。",
+   "fix": "加 fileFilter，只放行业务需要的类型（如 image/png、image/jpeg）。用 file-type 读取文件头确认真实类型，不要只信扩展名和客户端给的 Content-Type。文件改成随机名，存到对象存储或 web 根目录之外。",
+   "verify": "在测试环境把一个 test.html（内容为 <script>alert(1)</script>）改名为 test.png 上传，应被拒绝；正常图片仍能上传。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-UPLOAD-002",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "File upload without size limit",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-770",
+   "owasp": "A06:2025",
+   "pattern": "\\b(multer|formidable|busboy)\\s*\\(|new\\s+(formidable\\.)?IncomingForm\\b",
+   "suppress_file": "limits\\s*:|maxFileSize|maxTotalFileSize|fileSize\\s*:|maxFieldsSize",
+   "cause": "上传中间件没有设置单文件或总大小上限。",
+   "impact": "几个超大文件就能占满磁盘、内存或对象存储额度，导致服务不可用或账单暴涨。",
+   "fix": "multer 设置 limits: { fileSize: 5 * 1024 * 1024, files: 1 }；formidable 设置 maxFileSize。反向代理（nginx client_max_body_size）同样设上限。",
+   "verify": "上传一个比上限大 1 MB 的文件，应返回 413 或明确错误，并且服务器上没有残留临时文件。",
+   "status": "Suspected"
+  },
+  {
+   "id": "BL-UPLOAD-003",
+   "scanner": "business_logic",
+   "exts": [
+    "@js",
+    "@py"
+   ],
+   "title": "Uploads allow SVG/HTML (stored XSS)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-79",
+   "owasp": "A05:2025",
+   "pattern": "(allow|accept|mime|types?|ext)[^\\n]{0,80}(image/svg\\+xml|['\\\"]\\.?svg['\\\"]|text/html|['\\\"]\\.html?['\\\"])",
+   "requires": [
+    "multer|formidable|upload|putObject|storage\\.from\\(|UploadFile|request\\.files|createSignedUploadUrl"
+   ],
+   "suppress_file": "DOMPurify|sanitize-svg|svg-sanitizer|sanitizeSvg|svgo|ContentDisposition|Content-Disposition['\\\"]?\\s*[:,]\\s*['\\\"`]?attachment|as_attachment\\s*=\\s*True",
+   "cause": "上传白名单里包含 SVG 或 HTML，并且没有看到清洗（DOMPurify / svg-sanitizer）或以附件方式下载（Content-Disposition: attachment）。",
+   "impact": "SVG 和 HTML 都能内嵌脚本。用户打开这个文件链接时，脚本以你网站的身份运行，可以偷 cookie / token 或冒充用户操作。",
+   "fix": "能不收 SVG/HTML 就不收；必须收的话：服务端用 DOMPurify(svg profile) 清洗，放到独立的用户内容域名（不和主站共享 cookie），并加 Content-Disposition: attachment 与 Content-Security-Policy: default-src 'none'。",
+   "verify": "上传含 <script>alert(document.domain)</script> 的 SVG，直接打开其 URL：不应弹窗，响应头应为 attachment 或来自独立域名。",
+   "status": "Suspected"
+  },
+  {
+   "id": "PY-UPLOAD-002",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "FastAPI UploadFile accepted without type/size check",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-434",
+   "owasp": "A06:2025",
+   "pattern": ":\\s*UploadFile\\b|=\\s*File\\(",
+   "suppress_file": "content_type\\s*(not\\s+in|in|==|!=)|filetype\\.|magic\\.from|imghdr|puremagic|ALLOWED_|allowed_(ext|types|mime)|\\.suffix\\s*(not\\s+)?in|\\.size\\s*>|MAX_(FILE|UPLOAD)",
+   "cause": "接口接收 UploadFile，但同一文件里没有对文件类型（content_type / 文件头）或大小的检查。",
+   "impact": "可以上传可执行脚本、HTML、超大文件；如果存储路径用了原始文件名，还可能路径穿越覆盖文件。",
+   "fix": "检查文件头（python-magic / filetype）并对照白名单；限制大小（读取时计数，超过即中止）；用 uuid 生成文件名，不使用 file.filename。",
+   "verify": "上传改了扩展名的 HTML 文件和超过上限的文件，接口都应返回 4xx。",
+   "status": "Suspected"
+  }
+ ]
+}

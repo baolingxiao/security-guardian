@@ -164,3 +164,90 @@ def record_coverage(ctx: Context) -> None:
         ctx.result.check("coverage", "core", "failed", f"{len(gaps)} item(s) not scanned: " + "; ".join(gaps[:10]), required=True)
     else:
         ctx.result.check("coverage", "core", "completed", "all in-scope text files within limits were scanned")
+
+
+# ----------------------------------------------------------------------------- contextual rules
+EXT_GROUPS = {
+    "@js": (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte"),
+    "@py": (".py",),
+    "@sql": (".sql",),
+    "@cfg": (".json", ".yaml", ".yml", ".toml", ".tf", ".env", ".conf", ".ini"),
+}
+
+
+def load_context_rules(scanner: str) -> list[dict]:
+    """Rules from rules/app_rules.json for one scanner.
+
+    Fields: pattern (line regex), exts (extension list or @groups), path_include / path_exclude,
+    requires (list of regexes that must ALL occur somewhere in the file), suppress_file (regex:
+    if it occurs anywhere in the file the rule does not fire - e.g. a limiter or auth check),
+    suppress_window (regex looked for within +-window lines), exclude (line regex), max_per_file.
+    """
+    key = ("ctxrules", scanner)
+    cache = _RULE_CACHE.get(key)
+    if cache is not None:
+        return cache
+    data = json.loads((RULES_DIR / "app_rules.json").read_text(encoding="utf-8"))
+    out = []
+    for r in data["rules"]:
+        if r["scanner"] != scanner:
+            continue
+        r = dict(r)
+        flags = re.I if r.get("ignore_case", True) else 0
+        r["_re"] = re.compile(r["pattern"], flags)
+        exts: list[str] = []
+        for e in r.get("exts", ["@js", "@py"]):
+            exts += list(EXT_GROUPS.get(e, (e,)))
+        r["_exts"] = tuple(exts)
+        for k in ("path_include", "path_exclude", "suppress_file", "suppress_window", "exclude"):
+            if r.get(k):
+                r["_" + k] = re.compile(r[k], flags)
+        r["_requires"] = [re.compile(x, flags) for x in r.get("requires", [])]
+        out.append(r)
+    _RULE_CACHE[key] = out
+    return out
+
+
+_RULE_CACHE: dict = {}
+DEFAULT_PATH_EXCLUDE = re.compile(r"(^|/)(tests?|__tests__|spec|__mocks__|fixtures?|e2e|cypress|node_modules)/|\.(test|spec|stories)\.[jt]sx?$|_test\.py$|(^|/)test_[^/]*\.py$")
+
+
+def apply_context_rules(ctx: Context, rules: list[dict], ev: WalkEvent, text: str, module: str) -> int:
+    rel = ev.rel
+    low = rel.lower()
+    lines = None
+    n = 0
+    for r in rules:
+        if r["_exts"] and not low.endswith(r["_exts"]):
+            continue
+        if not r.get("include_tests") and DEFAULT_PATH_EXCLUDE.search(rel):
+            continue
+        if "_path_include" in r and not r["_path_include"].search(rel):
+            continue
+        if "_path_exclude" in r and r["_path_exclude"].search(rel):
+            continue
+        if any(not rx.search(text) for rx in r["_requires"]):
+            continue
+        if "_suppress_file" in r and r["_suppress_file"].search(text):
+            continue
+        count = 0
+        for lineno, line in iter_lines(text):
+            if not r["_re"].search(line):
+                continue
+            if "_exclude" in r and r["_exclude"].search(line):
+                continue
+            if "_suppress_window" in r:
+                if lines is None:
+                    lines = text.splitlines()
+                w = int(r.get("window", 20))
+                if r["_suppress_window"].search("\n".join(lines[max(0, lineno - 1 - w): lineno + w])):
+                    continue
+            ctx.add(rule_id=r["id"], title=r["title"], severity=r["severity"], status=r.get("status", "Suspected"),
+                    module=module, file=rel, line=lineno, evidence=line.strip(), cause=r.get("cause", ""),
+                    impact=r.get("impact", ""), recommendation=r.get("fix", ""), verify_hint=r.get("verify", ""),
+                    cwe=r.get("cwe"), owasp=r.get("owasp"), confidence=r.get("confidence", "medium"))
+            count += 1
+            n += 1
+            if count >= int(r.get("max_per_file", 2)):
+                break
+    return n
