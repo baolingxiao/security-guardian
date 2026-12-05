@@ -256,3 +256,11 @@ case("JS-BODY-001",
      {"server/app.js": "app.use(express.json({ limit: '100mb' }));\n"},
      {"server/app.js": "app.use(express.json({ limit: '1mb' }));\n"})
 
+# ----------------------------------------------------------------- supply chain
+case("DEP-SLOP-001",
+     {"package.json": "{\"name\":\"app\",\"dependencies\":{\"react\":\"18.2.0\"}}\n", "package-lock.json": "{\"packages\":{\"node_modules/react\":{\"version\":\"18.2.0\"}}}\n",
+      "src/a.ts": "import React from 'react';\nimport { magicPdf } from 'react-pdf-magic-export';\nimport fs from 'node:fs';\nimport x from '@/lib/x';\nimport p from 'path';\n"},
+     {"package.json": "{\"name\":\"app\",\"dependencies\":{\"react\":\"18.2.0\",\"react-pdf-magic-export\":\"1.0.0\"}}\n",
+      "package-lock.json": "{\"packages\":{\"node_modules/react\":{\"version\":\"18.2.0\"},\"node_modules/react-pdf-magic-export\":{\"version\":\"1.0.0\"}}}\n",
+      "src/a.ts": "import React from 'react';\nimport { magicPdf } from 'react-pdf-magic-export';\nimport fs from 'node:fs';\nimport x from '@/lib/x';\nimport p from 'path';\n"},
+     mode="scan-dependencies")

@@ -64,9 +64,9 @@ class Inventory:
         self.components.append(comp)
 
 
-def _f(ctx, rid, title, sev, status, rel, ev, cause, impact, fix, line=None, cwe="CWE-1104", owasp="A03:2025", conf="medium"):
+def _f(ctx, rid, title, sev, status, rel, ev, cause, impact, fix, line=None, cwe="CWE-1104", owasp="A03:2025", conf="medium", verify=""):
     ctx.add(rule_id=rid, title=title, severity=sev, status=status, module=MODULE, file=rel, line=line, evidence=ev,
-            cause=cause, impact=impact, recommendation=fix, cwe=cwe, owasp=owasp, confidence=conf)
+            cause=cause, impact=impact, recommendation=fix, cwe=cwe, owasp=owasp, confidence=conf, verify_hint=verify)
 
 
 def package_json(ctx: Context, rel: str, text: str, inv: Inventory, has_lock: bool) -> None:
@@ -304,6 +304,105 @@ def write_sbom(ctx: Context, inv: Inventory, path: Path) -> None:
     ctx.result.stats["sbom"] = {"path": str(path), "components": len(comps)}
 
 
+NODE_BUILTINS = {"assert", "async_hooks", "buffer", "child_process", "cluster", "console", "constants", "crypto", "dgram", "diagnostics_channel",
+                 "dns", "domain", "events", "fs", "http", "http2", "https", "inspector", "module", "net", "os", "path", "perf_hooks", "process",
+                 "punycode", "querystring", "readline", "repl", "stream", "string_decoder", "sys", "test", "timers", "tls", "trace_events", "tty",
+                 "url", "util", "v8", "vm", "wasi", "worker_threads", "zlib"}
+JS_IMPORT = re.compile(r"""(?:\bimport\s[^'"\n;]*?\bfrom\s*|\bimport\s*\(\s*|\brequire\(\s*|\bimport\s+|\bexport\s[^'"\n;]*?\bfrom\s*)['"]([^'"./\s][^'"\s]*)['"]""")
+ALIAS_PREFIX = ("@/", "~/", "~~/", "#", "$", "virtual:", "astro:", "bun:", "cloudflare:", "node:", "data:", "http:", "https:", "jsr:", "npm:")
+JS_SRC = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".astro")
+
+
+def _root_pkg(spec: str) -> str:
+    parts = spec.split("/")
+    return "/".join(parts[:2]) if spec.startswith("@") else parts[0]
+
+
+def slopsquat_check(ctx: Context) -> None:
+    """DEP-SLOP-001 (offline): AI-written code often imports packages nobody installed, or adds names to package.json without
+    installing them. The first `npm install <name>` then fetches whatever is registered under that (possibly hallucinated and
+    squatted) name. Flags (a) bare imports not declared in any package.json and (b) declared deps missing from the lockfile."""
+    declared: set[str] = set()
+    local_names: set[str] = set()
+    aliases: set[str] = set()
+    manifests: list[tuple[str, dict]] = []
+    locks: dict[str, str] = {}
+    for ev, text in ctx.files():
+        n = ev.path.name
+        if "/node_modules/" in "/" + ev.rel:
+            continue
+        if n == "package.json":
+            try:
+                d = json.loads(text)
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                manifests.append((ev.rel, d))
+                if isinstance(d.get("name"), str):
+                    local_names.add(d["name"])
+                for k in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+                    if isinstance(d.get(k), dict):
+                        declared.update(d[k])
+                if isinstance(d.get("imports"), dict):
+                    aliases.update(x.rstrip("*") for x in d["imports"])
+        elif n in ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock"):
+            locks[str(Path(ev.rel).parent)] = text
+        elif re.fullmatch(r"(ts|js)config(\.\w+)?\.json", n):
+            aliases.update(m.group(1).rstrip("*") for m in re.finditer(r'"([^"\s]+?)\*?"\s*:\s*\[', text))
+    if not manifests:
+        return
+    # (a) bare imports not declared anywhere
+    reported = 0
+    seen: set[str] = set()
+    for ev, text in ctx.files(exts=JS_SRC):
+        rel = ev.rel
+        if re.search(r"(^|/)(node_modules|dist|build|out|\.next|coverage|vendor)/|\.min\.js$|\.d\.ts$", rel):
+            continue
+        for lineno, line in iter_lines(text):
+            if re.match(r"\s*(//|\*|/\*|import\s+type\b|export\s+type\b)", line):
+                continue
+            for m in JS_IMPORT.finditer(line):
+                spec = m.group(1)
+                if spec.startswith(ALIAS_PREFIX) or any(a and spec.startswith(a) for a in aliases):
+                    continue
+                root = _root_pkg(spec)
+                types_pkg = "@types/" + (root[1:].replace("/", "__") if root.startswith("@") else root)
+                if root in declared or types_pkg in declared or root in local_names or root in NODE_BUILTINS or root in seen or not re.fullmatch(r"(@[a-z0-9][\w.-]*/)?[a-z0-9][\w.-]*", root):
+                    continue
+                seen.add(root)
+                _f(ctx, "DEP-SLOP-001", f"Package '{root}' is imported but not declared in package.json", "Medium", "Needs Review", rel,
+                   line.strip()[:160], "代码里 import / require 了这个包，但任何 package.json 里都没有声明它。AI 生成的代码常会引用并不存在、或名字记错的包。",
+                   "下次有人按报错提示执行 npm install " + root + " 时，会装上注册表里叫这个名字的包；攻击者会抢注这些“AI 幻觉包名”（slopsquatting）并在安装脚本里放恶意代码。",
+                   "先在 npmjs.com 确认该包确实是你要的那个（作者、下载量、发布时间、仓库地址），再显式加入 package.json 并提交 lockfile；如果是笔误或幻觉，改成正确的包名或删掉这行。",
+                   line=lineno, cwe="CWE-1357", conf="medium",
+                   verify="重新扫描：该包已在 package.json 与 lockfile 中声明，或 import 已删除；npm ci 能在干净环境里成功安装。")
+                reported += 1
+                if reported >= 10:
+                    break
+            if reported >= 10:
+                break
+        if reported >= 10:
+            break
+    # (b) declared deps missing from the lockfile next to package.json
+    for rel, d in manifests:
+        lock = locks.get(str(Path(rel).parent))
+        if lock is None:
+            continue  # DEP-LOCK-001 already reports a missing lockfile
+        deps = {}
+        for k in ("dependencies", "devDependencies", "optionalDependencies"):
+            if isinstance(d.get(k), dict):
+                deps.update(d[k])
+        missing = [nm for nm, spec in deps.items() if isinstance(spec, str) and not spec.startswith(("workspace:", "file:", "link:", "portal:"))
+                   and not re.search(r"""(^|[\s"'/])""" + re.escape(nm) + r"""(@|"?\s*:|'?\s*:)""", lock)]
+        if missing:
+            _f(ctx, "DEP-SLOP-001", f"{len(missing)} dependenc{'y' if len(missing) == 1 else 'ies'} declared in {rel} but missing from the lockfile",
+               "Medium", "Needs Review", rel, ", ".join(missing[:10]),
+               "package.json 里新增了依赖，但 lockfile 里没有对应条目，说明它从未被真正安装和锁定（常见于 AI 直接改 package.json）。",
+               "部署或 CI 执行 npm install 时才第一次解析这些名字；如果名字是幻觉或拼错，可能装上被抢注的恶意包，而且版本不受 lockfile 约束。",
+               "逐个确认包名真实可信后在本地执行一次 npm install，提交更新后的 lockfile；CI 使用 npm ci（lockfile 不一致时直接失败）。",
+               cwe="CWE-1357", conf="medium", verify="npm ci 在干净目录中成功执行，且重新扫描后不再提示缺失。")
+
+
 def run(ctx: Context, sbom_path: Path | None = None) -> None:
     inv = Inventory()
     names = {ev.path.name for ev in ctx.events() if ev.kind == "file"}
@@ -331,6 +430,7 @@ def run(ctx: Context, sbom_path: Path | None = None) -> None:
             dockerfile(ctx, rel, text)
         elif re.search(r"(^|/)\.github/workflows/[^/]+\.ya?ml$", rel):
             github_actions(ctx, rel, text)
+    slopsquat_check(ctx)
     ctx.result.stats["dependency_manifests"] = manifests
     ctx.result.stats["dependency_components"] = len(inv.components)
     ctx.result.check("dependency-manifests", MODULE, "completed" if manifests else "not_applicable", f"{manifests} manifest(s)", required=bool(manifests))
