@@ -45,6 +45,7 @@ def parse(argv: list[str]) -> argparse.Namespace:
     g.add_argument("--accept", action="store_true", help="decide: accept the risk (needs --reason and --expires, max 90 days)")
     g.add_argument("--false-positive", action="store_true", help="decide: mark as false positive (needs --reason)")
     g.add_argument("--revoke", action="store_true", help="decide: withdraw an earlier decision")
+    g.add_argument("--verified", action="store_true", help="decide: sign off a manual checklist item MANUAL-... (needs --reason; expires <= 90 days)")
     p.add_argument("--reason", default="", help="decide: why (required)")
     p.add_argument("--expires", help="decide: YYYY-MM-DD for risk acceptance")
     p.add_argument("--strict", action="store_true", help="exit code follows the strict raw gate instead of the plain-language verdict")
@@ -132,7 +133,28 @@ def fix_plan(target: str, policy: Policy) -> str:
 def decide(a: argparse.Namespace) -> int:
     from .verification import decisions, plan as planmod
     if not a.target or not a.item:
-        print("decide needs <target> --item F3 and one of --accept/--false-positive/--revoke", file=sys.stderr)
+        print("decide needs <target> --item F3|MANUAL-XXX and one of --accept/--false-positive/--verified/--revoke", file=sys.stderr)
+        return 4
+    if a.item.upper().startswith("MANUAL-"):
+        from .verification import manual
+        mid = a.item.upper()
+        if mid not in manual.ITEM_BY_ID:
+            print(f"unknown manual item {a.item}; valid: {', '.join(manual.ITEM_BY_ID)}", file=sys.stderr)
+            return 4
+        kind = "verified" if a.verified else "revoke" if a.revoke else None
+        if not kind:
+            print("manual checklist items can only be signed off with --verified (or withdrawn with --revoke)", file=sys.stderr)
+            return 4
+        try:
+            e = decisions.record(Path(a.target), mid, kind, a.reason, a.expires, "manual")
+        except ValueError as ex:
+            print(f"refused: {ex}", file=sys.stderr)
+            return 4
+        print(f"recorded {kind} for {mid} {manual.ITEM_BY_ID[mid]['title']} {('until ' + e['expires']) if e.get('expires') else ''}".strip())
+        print("re-run pre-release to update the gate.")
+        return 0
+    if a.verified:
+        print("--verified is only for manual checklist items (MANUAL-...)", file=sys.stderr)
         return 4
     prev = _last_scan(str(Path(a.target).resolve()))
     if not prev:
@@ -270,6 +292,8 @@ def main(argv: list[str] | None = None) -> int:
     if mode != "scan-website" and target:
         from .verification import decisions
         decisions.apply(result, Path(target))
+    from .verification import manual
+    manual.apply(result, Path(target) if target and mode != "scan-website" else None, mode)
     result.gate = gate.evaluate(result, policy.data, "pre-release" if mode == "pre-release" else mode)
     from .verification import plan as planmod
     result.plan = planmod.build_plan([f.to_dict() for f in result.findings], result.gate)

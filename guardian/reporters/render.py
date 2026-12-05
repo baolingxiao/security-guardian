@@ -104,6 +104,8 @@ def to_markdown(r: ScanResult) -> str:
         if f.get("extra"):
             L.append(f"- **备注 Notes:** {_md_code(json.dumps(f['extra'], ensure_ascii=False)[:300])}")
         L.append("")
+    from ..verification import manual
+    L += manual.to_markdown((d.get("stats") or {}).get("manual_checklist") or [])
     L.append("## 3. 检查覆盖 / Coverage\n")
     L.append("| 检查 Check | 模块 Module | 状态 State | 说明 Detail |\n|---|---|---|---|")
     for c in d["checks"]:

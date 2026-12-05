@@ -1,4 +1,4 @@
-"""User decisions on plan items: accept risk / false positive.
+"""User decisions on plan items: accept risk / false positive; sign-off of manual checklist items (verified).
 
 Stored in Guardian's state dir (never in the scanned project, so a project cannot
 pre-approve its own vulnerabilities). Professional rules applied:
@@ -36,8 +36,16 @@ def load(target: Path) -> list[dict]:
 
 
 def record(target: Path, key: str, decision: str, reason: str, expires: str | None, category: str) -> dict:
-    if decision not in ("accept", "false_positive", "revoke"):
-        raise ValueError("decision must be accept, false_positive or revoke")
+    if decision not in ("accept", "false_positive", "revoke", "verified"):
+        raise ValueError("decision must be accept, false_positive, verified or revoke")
+    if decision == "verified":
+        if not key.startswith("MANUAL-"):
+            raise ValueError("--verified is only for manual checklist items (MANUAL-...)")
+        today = dt.date.today()
+        exp = dt.date.fromisoformat(expires) if expires else today + dt.timedelta(days=MAX_DAYS)
+        if exp <= today or (exp - today).days > MAX_DAYS:
+            raise ValueError(f"--expires must be in the future and at most {MAX_DAYS} days away")
+        expires = exp.isoformat()
     if decision != "revoke" and len(reason.strip()) < 10:
         raise ValueError("a reason of at least 10 characters is required")
     if decision == "accept":

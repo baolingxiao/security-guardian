@@ -41,6 +41,14 @@ OWNER_HINTS = re.compile(r"(?i)(user_?id|owner_?id|userId|ownerId|author_?id|cre
 ADMIN_PATH = re.compile(r"(?i)/(admin|internal|manage|dashboard/admin|staff|superuser|debug)(/|$)")
 ADMIN_CHECK = re.compile(r"(?i)(is_?admin|role\s*(===?|==|in)\s*|has_?role|isSuperuser|is_staff|requireAdmin|adminOnly|IsAdminUser|permission)")
 
+FEATURE_SIGNS = {
+    "auth": re.compile(r"(?i)\b(login|signin|sign_in|password|passport|next-auth|nextauth|clerk|supabase\.auth|firebase/auth|jwt\.|jsonwebtoken|login_required|getServerSession)\b"),
+    "money": re.compile(r"(?i)\b(balance|credits?|coupon|voucher|promo_?code|inventory|stock|wallet|points|redeem|referral)\b"),
+    "upload": re.compile(r"(?i)\b(multer|formidable|busboy|UploadFile|request\.files|putObject|createSignedUploadUrl|storage\.from|upload)\b"),
+    "email": re.compile(r"(?i)\b(nodemailer|sendMail|send_mail|resend|sendgrid|postmark|mailgun|SendEmailCommand)\b"),
+    "sms": re.compile(r"(?i)\b(twilio|vonage|nexmo|messagebird|send_?sms|SendSms)\b"),
+}
+
 
 def _window(lines: list[str], idx: int, size: int = 40) -> str:
     return "\n".join(lines[idx: idx + size])
@@ -377,6 +385,11 @@ def run(ctx: Context) -> None:
         if "/node_modules/" in rel or rel.endswith(("package.json", "package-lock.json", "tsconfig.json")):
             continue
         apply_context_rules(ctx, ctx_rules, ev, text, MODULE)
+        if not rel.endswith((".sql", ".rules")):
+            feats = ctx.result.stats.setdefault("features", {})
+            for k, rx in FEATURE_SIGNS.items():
+                if not feats.get(k) and rx.search(text):
+                    feats[k] = True
         if rel.endswith(".sql"):
             seen["sql"] += 1
             check_supabase_sql(ctx, rel, text)

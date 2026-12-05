@@ -48,10 +48,18 @@ def evaluate(result: ScanResult, policy: dict, mode: str) -> dict:
     ran_modules = {c.module for c in result.checks if c.state in ("completed", "not_applicable")}
     for m in sorted(required_modules - ran_modules):
         reasons_incomplete.append(f"required module '{m}' did not complete any check")
+    manual_pending = []
     for c in result.checks:
+        if c.module == "manual":
+            if c.state == "skipped" and c.required:
+                manual_pending.append(c.name.split(":", 1)[-1])
+            continue
         # any FAILED check in a required module, or any failed/skipped check explicitly marked required
         if (c.state == "failed" and (c.module in required_modules or c.required)) or (c.state == "skipped" and c.required):
             reasons_incomplete.append(f"check '{c.name}' {c.state}: {c.detail[:140]}")
+    if manual_pending:
+        reasons_incomplete.append(f"{len(manual_pending)} manual verification item(s) NOT automatically checked and not signed off "
+                                  f"(fail-closed, see 人工核查清单): {', '.join(manual_pending)}")
     if result.errors:
         reasons_incomplete.append(f"{len(result.errors)} scanner error(s) - see report")
     accepted = [f"{f.rule_id} {f.file or ''} (until {f.extra.get('accepted_until')}): {f.extra.get('accepted_reason', '')[:80]}"
@@ -73,6 +81,7 @@ def evaluate(result: ScanResult, policy: dict, mode: str) -> dict:
         "incomplete": reasons_incomplete[:50],
         "warnings": reasons_warn[:50],
         "accepted_risks": accepted[:50],
+        "not_automated": manual_pending,
         "score": score(result, incomplete),
         "score_formula": SCORE_FORMULA,
         "disclaimer": "A security gate cannot replace a professional production security assessment. "

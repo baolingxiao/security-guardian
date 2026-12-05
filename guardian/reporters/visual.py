@@ -229,6 +229,35 @@ def _verdict_html(v: dict) -> str:
             + (f'<h2>👉 最重要的行动</h2>{"".join(acts)}{more}' if acts else "") + subj)
 
 
+def _manual_html(rows: list[dict]) -> str:
+    """人工核查清单: items static analysis cannot decide; pending items keep the gate incomplete (fail-closed)."""
+    if not rows:
+        return ""
+    from ..verification.manual import SIGNOFF_HELP
+    pending = [r for r in rows if r["state"] == "skipped"]
+    badge = {"skipped": ("⚪ 待核查", "#4b5563"), "completed": ("✅ 已签核", "#0e9f6e"), "not_applicable": ("— 不适用", "#9ca3af")}
+    cards = []
+    for r in sorted(rows, key=lambda r: {"skipped": 0, "completed": 1, "not_applicable": 2}[r["state"]]):
+        zh, color = badge[r["state"]]
+        if r["state"] == "not_applicable":
+            cards.append(f'<div class="card" style="border-left-color:{color};opacity:.7"><div class="row"><span class="pill st-solid" style="background:{color}">{zh}</span>'
+                         f'<span class="rid">{E(r["id"])}</span></div><div class="title">{E(r["title"])}</div><div class="loc">未发现相关功能</div></div>')
+            continue
+        steps = "".join(f"<li>{E(x)}</li>" for x in r["steps"])
+        so = r.get("signed_off")
+        sign = f'<div class="ev">签核：{E(so["decided"][:10])}，有效至 {E(so["expires"])}；{E(so["reason"])}</div>' if so else ""
+        rel = f'<div class="ev">相关自动规则：{E(", ".join(r["related"]))} · {E(r["owasp"])}</div>' if r["related"] else f'<div class="ev">{E(r["owasp"])}</div>'
+        cards.append(f'<div class="card" style="border-left-color:{color}"><div class="row"><span class="pill st-solid" style="background:{color}">{zh}</span>'
+                     f'<span class="rid">{E(r["id"])}</span></div><div class="title">{E(r["title"])}</div>'
+                     f'<div class="grid"><div class="box"><b>🤔 为什么要人工查</b><p>{E(r["why"])}</p></div>'
+                     f'<div class="box"><b>🧪 怎么手动验证</b><ol>{steps}</ol></div></div>{rel}{sign}</div>')
+    head = (f'<details class="sec"{" open" if pending else ""}><summary style="background:#eef0f3;color:#374151">'
+            f'<span>🧑‍🔍 人工核查清单 · 待核查 {len(pending)} 项</span><span class="desc">这些项目没有自动检查；未签核时不会判定为“通过”</span></summary>'
+            f'<div class="alert" style="border-left:6px solid #4b5563">静态分析无法判定这些风险（例如竞态是否真实存在、子域名接管、云控制台里的配置）。'
+            f'按 fail-closed 原则，适用但未签核的项目会让结论保持“⚪ 检查未完成”。{E(SIGNOFF_HELP)}</div>')
+    return head + "".join(cards) + "</details>"
+
+
 def to_html(r: ScanResult) -> str:
     d = r.to_dict()
     g = d.get("gate") or {}
@@ -296,6 +325,7 @@ def to_html(r: ScanResult) -> str:
         f'<header><h1>🛡️ Security Guardian 安全审计报告</h1><div class="meta">目标 {E(d["target"])} · 模式 {E(d["mode"])} · '
         f'{E(d["started"])} → {E(d["finished"])} · 引擎 {E(engines)} · v{__version__}</div></header>',
         _verdict_html(d.get("verdict") or {}),
+        _manual_html((d.get("stats") or {}).get("manual_checklist") or []),
         '<details class="raw"><summary>📂 详细扫描结果（原始结果，供追溯）：严格门禁、全部告警、修复方案、检查覆盖</summary><div class="in">',
         f'<section class="gate" style="background:{gcolor}"><div class="ring" style="background:conic-gradient(#fff {score * 3.6}deg, rgba(255,255,255,.28) 0)">'
         f'<div style="background:{gcolor}">{score}<small>/ 100 辅助分</small></div></div>'

@@ -239,9 +239,10 @@ CHECK_FIX_ZH = {
     "website-exposure-probe": "调高请求上限后用 --level safe-probe 重新扫描",
     "website-fetch": "确认网站已经启动并且地址正确",
     "self-manifest": "从可信来源重新安装 Security Guardian",
+    "manual": "按报告「人工核查清单」逐项手动验证，确认后运行 decide <目录> --item MANUAL-xxx --verified --reason \"做了什么、结果如何\" 签核",
 }
 MODULE_ZH = {"secrets": "密钥泄露", "source_code": "源代码", "business_logic": "业务逻辑与权限", "dependencies": "依赖与供应链",
-             "deployment": "部署配置", "mcp": "MCP / Agent 配置", "skills": "Skill", "website": "网站配置", "self_audit": "自身完整性"}
+             "deployment": "部署配置", "mcp": "MCP / Agent 配置", "manual": "人工核查", "skills": "Skill", "website": "网站配置", "self_audit": "自身完整性"}
 
 CHECK_ZH = {
     "cve-database": "已知漏洞（CVE）检查没有完成：本机未安装 osv-scanner 或其离线漏洞库已过期",
@@ -255,6 +256,7 @@ CHECK_ZH = {
     "runtime": "扫描超时",
     "scope": "扫描范围有误",
     "internal": "扫描器内部错误",
+    "manual": "人工核查清单中有项目尚未签核（这些项静态分析无法判定，没有自动检查）",
 }
 
 
