@@ -820,6 +820,296 @@
    "fix": "工具执行时用当前登录用户的身份做权限 / 归属校验，不信模型给的 user_id；高风险工具需要用户在界面上确认；对金额、次数设上限并记录审计日志。",
    "verify": "以普通用户对话，要求“给订单 #他人订单号 退款”或“删除用户 X”，应被拒绝或停在确认步骤。",
    "status": "Suspected"
+  },
+  {
+   "id": "JS-NOSQL-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "MongoDB query built from raw request object (NoSQL injection)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-943",
+   "owasp": "A05:2025",
+   "pattern": "\\.(find|findOne|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|countDocuments|exists)\\(\\s*(req\\.(body|query|params)|request\\.body|ctx\\.request\\.body)\\s*[,)]|\\.(find|findOne|findOneAndUpdate|updateOne|deleteOne|countDocuments)\\(\\s*\\{[^}\\n]*:\\s*req\\.(body|query)\\.\\w+\\s*[,}]|\\$where\\s*:\\s*[`'\\\"][^\\n]*(\\$\\{|['\\\"]\\s*\\+)",
+   "requires": [
+    "mongoose|mongodb|MongoClient|\\.collection\\(|Schema\\("
+   ],
+   "suppress_file": "mongo-sanitize|express-mongo-sanitize|sanitizeFilter|\\$eq\\s*:|String\\(\\s*req|z\\.string\\(\\)|typeof\\s+[\\w.]+\\s*(===|!==)\\s*['\\\"]string|Joi\\.|celebrate|express-validator|class-validator|yup\\.",
+   "cause": "把请求里的对象（req.body / req.query）直接作为 MongoDB 查询条件，没有限制字段类型。",
+   "impact": "攻击者提交 {\"password\": {\"$ne\": null}} 这样的操作符就能绕过登录，或用 $regex / $where 读取别人的数据。",
+   "fix": "校验每个字段必须是字符串（zod / Joi），或用 { field: { $eq: value } }；启用 mongoose sanitizeFilter 或 express-mongo-sanitize。绝不使用 $where。",
+   "verify": "向登录接口提交 {\"email\":\"a@b.c\",\"password\":{\"$ne\":null}}，应返回 400/401 而不是登录成功。",
+   "status": "Suspected"
+  },
+  {
+   "id": "PY-NOSQL-001",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "MongoDB query built from raw request data (NoSQL injection)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-943",
+   "owasp": "A05:2025",
+   "pattern": "\\.(find|find_one|find_one_and_update|update_one|update_many|delete_one|delete_many|count_documents)\\(\\s*(request\\.(json|get_json\\(\\)|args|form)|data|payload|body)\\s*[,)]|\\.(find|find_one|update_one|delete_one|count_documents)\\(\\s*\\{[^}\\n]*:\\s*(request\\.(json|args|form)|data|payload|body)(\\.get\\(|\\[)|['\\\"]\\$where['\\\"]\\s*:\\s*(f['\\\"]|[^\\n]*\\+)",
+   "requires": [
+    "pymongo|motor|MongoClient|mongoengine|beanie"
+   ],
+   "suppress_file": "isinstance\\(\\s*\\w+\\s*,\\s*str\\)|str\\(\\s*(request|data|payload|body)|BaseModel|pydantic|marshmallow|\\$eq",
+   "cause": "把请求 JSON 直接用作 MongoDB 查询条件，没有校验字段类型。",
+   "impact": "攻击者提交 {\"$ne\": null}、{\"$gt\": \"\"} 等操作符绕过登录或越权读取数据。",
+   "fix": "用 Pydantic 模型把字段约束为 str；或显式包装 {\"field\": {\"$eq\": value}}；禁用 $where。",
+   "verify": "提交 {\"password\": {\"$ne\": null}}，应被拒绝。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-SSTI-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "Server-side template compiled from user input",
+   "severity": "Critical",
+   "confidence": "medium",
+   "cwe": "CWE-1336",
+   "owasp": "A05:2025",
+   "pattern": "(ejs\\.(render|compile)|pug\\.(render|compile)|jade\\.(render|compile)|[Hh]andlebars\\.compile|nunjucks\\.renderString|_\\.template|lodash\\.template|doT\\.template|Mustache\\.render|Eta\\.renderString|eta\\.renderString|Twig\\.twig)\\(\\s*(\\{\\s*data\\s*:\\s*)?(req\\.(body|query|params)|request\\.body|ctx\\.request\\.body|body|query|params|input|userInput|searchParams\\.get\\([^)]*\\))",
+   "cause": "用户提交的字符串被当作模板源码编译（而不是作为模板变量）。",
+   "impact": "EJS / Pug / Handlebars / lodash.template 等模板可以执行任意 JS，等于让访客在服务器上执行代码。",
+   "fix": "模板源码只来自代码仓库里的固定文件，用户数据只作为渲染参数传入：ejs.renderFile('tpl.ejs', { name })。",
+   "verify": "提交 <%= 7*7 %> / #{7*7} / {{7*7}} 等内容，页面应原样显示而不是 49。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-PROTO-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "Deep merge of request data (prototype pollution)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-1321",
+   "owasp": "A05:2025",
+   "pattern": "(_\\.(merge|mergeWith|defaultsDeep|set|setWith|zipObjectDeep)|\\bmerge|deepmerge|deepMerge|deepExtend|extend\\(\\s*true|\\$\\.extend\\(\\s*true|dot\\.set|setValue|assignDeep)\\s*\\([^\\n]*(req\\.(body|query)|request\\.body|JSON\\.parse\\(\\s*(req|body|event))",
+   "suppress_file": "__proto__|['\\\"]constructor['\\\"]|Object\\.create\\(null\\)|hasOwnProperty|Object\\.hasOwn|structuredClone|z\\.object|Joi\\.|ajv|allowPrototypes\\s*:\\s*false",
+   "cause": "把请求数据深度合并（merge / set / extend(true)）进对象，同一文件里没看到对 __proto__ / constructor 键的过滤或 schema 校验。",
+   "impact": "提交 {\"__proto__\": {\"isAdmin\": true}} 会污染所有对象的原型，可能导致权限绕过、拒绝服务，配合模板引擎甚至远程代码执行。",
+   "fix": "先用 zod / ajv 按 schema 解析（只保留已知字段），再合并；或拒绝包含 __proto__、constructor、prototype 的键；升级 lodash 到最新版。",
+   "verify": "提交 {\"__proto__\":{\"polluted\":1}} 后在服务端检查 ({}).polluted 应为 undefined。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-REDOS-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "Regular expression built from user input (ReDoS)",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-1333",
+   "owasp": "A06:2025",
+   "pattern": "new\\s+RegExp\\(\\s*(req\\.(body|query|params)|request\\.body|ctx\\.request\\.body|body|query|params|input|userInput|searchParams\\.get\\([^)]*\\))",
+   "suppress_file": "escapeRegExp|escape-string-regexp|escapeRegex|_\\.escapeRegExp|lodash\\.escaperegexp|\\bre2\\b|RE2\\(|replace\\(\\s*/\\[\\.\\*\\+\\?\\^\\$\\{\\}\\(\\)\\|\\[\\\\\\]\\\\\\\\\\]/g",
+   "cause": "用户输入被直接当作正则表达式。",
+   "impact": "提交 (a+)+$ 之类的灾难性正则，一个请求就能让 Node 进程的 CPU 卡死数秒到数分钟（Node 单线程，整个服务一起卡住）。也可能被用来做非预期匹配。",
+   "fix": "把用户输入转义后再拼进正则（escape-string-regexp），或改用 includes / startsWith；确实要支持用户正则时使用 re2。",
+   "verify": "搜索框输入 (a+)+$ 与 30 个 a 加一个 b，接口应立即返回。",
+   "status": "Suspected"
+  },
+  {
+   "id": "PY-REDOS-001",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "Regular expression built from user input (ReDoS)",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-1333",
+   "owasp": "A06:2025",
+   "pattern": "re\\.(compile|search|match|fullmatch|findall|finditer|sub|split)\\(\\s*(request\\.(args|form|json|GET|POST|query_params)|data\\[|payload\\[|query\\b|q\\b|pattern\\b)",
+   "requires": [
+    "request\\.|flask|fastapi|django"
+   ],
+   "suppress_file": "re\\.escape\\(|\\bre2\\b|google-re2|timeout=",
+   "cause": "用户输入被直接当作正则表达式。",
+   "impact": "灾难性回溯的正则会让 worker 进程 CPU 打满，少量请求即可拖垮服务。",
+   "fix": "re.escape(user_input) 后再拼接；或使用 google-re2；或改用普通字符串匹配。",
+   "verify": "提交 (a+)+$ 作为搜索词，接口应立即返回。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-CSV-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "CSV export without formula escaping (CSV injection)",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "low",
+   "cwe": "CWE-1236",
+   "owasp": "A05:2025",
+   "max_per_file": 1,
+   "pattern": "['\\\"]text/csv|Papa\\.unparse\\(|json2csv|csv-stringify|createObjectCsvWriter|fast-csv|\\.csv['\\\"`]",
+   "requires": [
+    "res\\.|Response|download|attachment|Blob\\("
+   ],
+   "suppress_file": "\\[=\\+\\-@|['\\\"]=|escapeFormula|escape_formula|sanitizeCsv|csvInjection|formula|escapeFormulae|\\\\t[=+@-]",
+   "cause": "导出 CSV 时没看到对以 = + - @ 开头的单元格做转义。",
+   "impact": "用户把昵称 / 备注写成 =HYPERLINK(\"http://evil\",\"点我\") 或 DDE 公式，管理员用 Excel 打开导出文件时会触发公式，可能泄露数据或诱导执行命令。",
+   "fix": "单元格以 = + - @ 制表符或回车开头时，前面加单引号 '；Papa.unparse 使用 escapeFormulae: true。",
+   "verify": "把某条记录的名字改成 =1+1 后导出，在 Excel 中应显示为文本 =1+1 而不是 2。"
+  },
+  {
+   "id": "PY-CSV-001",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "CSV export without formula escaping (CSV injection)",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "low",
+   "cwe": "CWE-1236",
+   "owasp": "A05:2025",
+   "max_per_file": 1,
+   "pattern": "csv\\.(writer|DictWriter)\\(",
+   "requires": [
+    "text/csv|attachment|HttpResponse|StreamingResponse|Response\\(|send_file"
+   ],
+   "suppress_file": "startswith\\(\\s*\\(?['\\\"][=+\\-@]|escape_formula|sanitize|formula|['\\\"][=+\\-@]['\\\"]\\s*,",
+   "cause": "用 csv.writer 生成可下载的 CSV，但没看到对公式开头字符的处理。",
+   "impact": "同上：Excel / WPS 打开时执行单元格中的恶意公式。",
+   "fix": "写入前对以 = + - @ \\t \\r 开头的值加前缀 '。",
+   "verify": "导出含 =1+1 的记录，在 Excel 中应显示为文本。"
+  },
+  {
+   "id": "JS-EMAIL-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "User input interpolated into HTML email",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-74",
+   "owasp": "A05:2025",
+   "pattern": "\\bhtml\\s*:\\s*[`'\\\"][^\\n]*(\\$\\{\\s*(req\\.|body\\.|data\\.|input\\.|form\\.|params\\.|message|comment|name\\b|subject)|['\\\"]\\s*\\+\\s*(req\\.|body\\.|data\\.|message|comment|name\\b))",
+   "requires": [
+    "nodemailer|sendMail|resend|@sendgrid|sgMail|postmark|mailgun|SESClient|SendEmailCommand|emails\\.send"
+   ],
+   "suppress_file": "escape|sanitize|DOMPurify|he\\.encode|escapeHtml|@react-email|react-email|mjml|render\\(\\s*<",
+   "cause": "邮件 HTML 正文直接拼接了用户提交的内容，没有做 HTML 转义。",
+   "impact": "攻击者在“联系我们 / 邀请好友”里填入链接和 HTML，借你的域名给任意人发钓鱼邮件（内容注入）；邮件客户端有漏洞时还可能执行脚本。",
+   "fix": "对插入的值做 HTML 转义（或用 React Email / 模板引擎的自动转义）；收件人只能是当前用户或白名单，不能由请求任意指定；限制发送频率。",
+   "verify": "在表单里提交 <a href=https://evil.test>点我</a>，收到的邮件应显示为纯文本。",
+   "status": "Suspected"
+  },
+  {
+   "id": "PY-EMAIL-001",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "User input interpolated into HTML email",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-74",
+   "owasp": "A05:2025",
+   "pattern": "\\b(html|html_message|html_content|html_body|body_html)\\s*=\\s*f['\\\"][^\\n]*\\{\\s*(request\\.|data\\[|data\\.get|form\\.|payload|message|comment|name\\b)",
+   "requires": [
+    "smtplib|send_mail|EmailMultiAlternatives|sendgrid|resend|postmark|mailgun|boto3|flask_mail|fastapi_mail"
+   ],
+   "suppress_file": "escape\\(|bleach|markupsafe|render_to_string|render_template\\(|autoescape",
+   "cause": "邮件 HTML 正文用 f-string 拼接了用户输入，没有转义。",
+   "impact": "借你的域名发送带恶意链接的 HTML 邮件（内容注入 / 钓鱼）。",
+   "fix": "用 html.escape() / markupsafe.escape()，或用开启自动转义的模板渲染邮件。",
+   "verify": "提交含 HTML 标签的内容，收到的邮件应显示为纯文本。",
+   "status": "Suspected"
+  },
+  {
+   "id": "JS-XXE-001",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "XML parser with external entities enabled (XXE)",
+   "severity": "High",
+   "confidence": "high",
+   "cwe": "CWE-611",
+   "owasp": "A02:2025",
+   "pattern": "noent\\s*:\\s*true|dtdload\\s*:\\s*true|dtdvalid\\s*:\\s*true|expandEntities\\s*:\\s*true|processEntities\\s*:\\s*true",
+   "cause": "XML 解析器开启了实体替换 / 外部 DTD 加载。",
+   "impact": "上传或提交一段带 <!ENTITY x SYSTEM \"file:///etc/passwd\"> 的 XML，就能读取服务器文件或让服务器去请求内网地址（SSRF）。",
+   "fix": "关闭 noent / dtdload（libxmljs 默认就是关闭的）；能用 JSON 就不用 XML。",
+   "verify": "提交包含外部实体的 XML，响应中不应出现服务器文件内容。",
+   "status": "Suspected"
+  },
+  {
+   "id": "PY-XXE-001",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "lxml parsing without disabling entity resolution (XXE)",
+   "status": "Needs Review",
+   "severity": "Medium",
+   "confidence": "medium",
+   "cwe": "CWE-611",
+   "owasp": "A02:2025",
+   "pattern": "resolve_entities\\s*=\\s*True|no_network\\s*=\\s*False|(lxml\\.)?etree\\.(fromstring|parse|XML)\\(\\s*(request|data|payload|body|xml|content|upload|file)",
+   "requires": [
+    "lxml"
+   ],
+   "suppress_file": "defusedxml|resolve_entities\\s*=\\s*False",
+   "cause": "用 lxml 解析外部提交的 XML，没有用 defusedxml，也没有显式 resolve_entities=False（老版本 lxml 默认会解析实体）。",
+   "impact": "XXE：读取服务器文件、探测内网；实体膨胀（billion laughs）还能把内存打满。",
+   "fix": "改用 defusedxml.lxml / defusedxml.ElementTree；或 etree.XMLParser(resolve_entities=False, no_network=True)。",
+   "verify": "提交带外部实体的 XML，应解析失败或实体不被展开。"
+  },
+  {
+   "id": "JS-SSRF-002",
+   "scanner": "source_code",
+   "exts": [
+    "@js"
+   ],
+   "title": "Server fetches a user-configured URL (stored SSRF)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-918",
+   "owasp": "A01:2025",
+   "pattern": "(fetch|axios(\\.(get|post|put|request))?|got(\\.(get|post))?|request|needle|superagent\\.(get|post)|undici\\.request)\\(\\s*[\\w.\\[\\]'\\\"]*(webhook_?url|webhookUrl|callback_?url|callbackUrl|avatar_?url|avatarUrl|image_?url|imageUrl|feed_?url|feedUrl|icon_?url|iconUrl|logo_?url|logoUrl|endpoint_?url|endpointUrl|target_?url|targetUrl|notify_?url|notifyUrl)\\b",
+   "suppress_file": "isPrivate|is_private|private-ip|ssrf|ipaddr|ipaddress|allowlist|ALLOWED_HOSTS|allowedHosts|ALLOWED_DOMAINS|request-filtering-agent|dns\\.lookup|getaddrinfo|blocklist|advocate|is_global|is_loopback",
+   "cause": "服务器去请求用户自己配置的地址（Webhook、头像链接、RSS、回调 URL），没看到对内网 / 保留地址的过滤。",
+   "impact": "用户把地址设成 http://169.254.169.254/（云主机元数据）或 http://localhost:6379，服务器就会替他访问内网，可能拿到云凭证、攻击内部服务。",
+   "fix": "保存和请求时都校验：只允许 https；解析域名后拒绝私有、回环、链路本地地址（含 IPv6）；禁止重定向或对重定向目标重新校验；用 request-filtering-agent 一类的库；设短超时。",
+   "verify": "把 Webhook 地址设为 http://127.0.0.1:端口 或 http://169.254.169.254/ 并触发，服务器应拒绝请求。",
+   "status": "Suspected"
+  },
+  {
+   "id": "PY-SSRF-002",
+   "scanner": "source_code",
+   "exts": [
+    "@py"
+   ],
+   "title": "Server fetches a user-configured URL (stored SSRF)",
+   "severity": "High",
+   "confidence": "medium",
+   "cwe": "CWE-918",
+   "owasp": "A01:2025",
+   "pattern": "(requests\\.(get|post|put|head|request)|httpx\\.(get|post|put|request|AsyncClient\\(\\)\\.get)|urlopen|session\\.(get|post)|client\\.(get|post)|aiohttp\\.[\\w.]*get)\\(\\s*[\\w.\\[\\]'\\\"]*(webhook_?url|webhookUrl|callback_?url|callbackUrl|avatar_?url|avatarUrl|image_?url|imageUrl|feed_?url|feedUrl|icon_?url|iconUrl|logo_?url|logoUrl|endpoint_?url|endpointUrl|target_?url|targetUrl|notify_?url|notifyUrl)\\b",
+   "suppress_file": "isPrivate|is_private|private-ip|ssrf|ipaddr|ipaddress|allowlist|ALLOWED_HOSTS|allowedHosts|ALLOWED_DOMAINS|request-filtering-agent|dns\\.lookup|getaddrinfo|blocklist|advocate|is_global|is_loopback",
+   "cause": "服务器请求用户配置的 URL（webhook / 头像 / 回调地址），没看到内网地址过滤。",
+   "impact": "服务器替攻击者访问 169.254.169.254、localhost 等内网资源，泄露云凭证或攻击内部服务。",
+   "fix": "解析主机名后用 ipaddress 判断 is_private / is_loopback / is_link_local 并拒绝；只允许 https；禁用或重新校验重定向（allow_redirects=False）。",
+   "verify": "把回调地址设为 http://127.0.0.1/ 触发，应被拒绝。",
+   "status": "Suspected"
   }
  ]
 }

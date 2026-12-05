@@ -123,6 +123,7 @@ def scan_python(ctx: Context, rel: str, text: str) -> None:
         ctx.result.warnings.append(f"python parse failed: {rel}")
         return
     lines = text.splitlines()
+    uses_jinja = bool(re.search(r"^\s*(from\s+jinja2|import\s+jinja2)", text, re.M))
 
     def ev(node) -> str:
         ln = getattr(node, "lineno", 0)
@@ -139,6 +140,7 @@ def scan_python(ctx: Context, rel: str, text: str) -> None:
     for fn in funcs:
         is_route = any(ROUTE_DECOS.search(_name(d.func if isinstance(d, ast.Call) else d) or "") for d in fn.decorator_list)
         ft = FuncTaint(fn, is_route)
+        ft.jinja = uses_jinja
         # two passes for simple propagation through re-assignment
         for _ in range(2):
             for stmt in ast.walk(fn):
@@ -256,7 +258,9 @@ def _check_call(node: ast.Call, ft: FuncTaint, add, is_route: bool, fn) -> None:
         add(node, "PY-REDIRECT-001", "Open redirect", "Medium", "Suspected", "CWE-601", "A01:2025",
             "Redirect target comes from the request.", "Phishing / OAuth token theft.", "Allow only relative paths or an allowlist (url_has_allowed_host_and_scheme).")
     # --- XSS / SSTI
-    if short == "render_template_string" and first is not None and (ft.tainted_expr(first) or _is_string_built(first)):
+    jinja_tpl = (short == "from_string" or name == "jinja2.Template" or (short == "Template" and getattr(ft, "jinja", False))) \
+        and first is not None and ft.tainted_expr(first)
+    if jinja_tpl or (short == "render_template_string" and first is not None and (ft.tainted_expr(first) or _is_string_built(first))):
         add(node, "PY-SSTI-001", "Server-side template injection", "Critical" if ft.tainted_expr(first) else "High", "Suspected",
             "CWE-1336", "A05:2025", "Template source contains user data.", "Code execution via Jinja2 expressions.",
             "Use render_template with a static template and pass data as variables.")

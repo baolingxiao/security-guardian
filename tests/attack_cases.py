@@ -165,3 +165,50 @@ case("BL-AI-010",
 case("BL-AI-011",
      {"agent/tools.ts": "export const tools = [\n  { type: 'function', function: { name: 'issue_refund', parameters: { orderId: 'string' } } },\n];\nasync function run(call) { return stripe.refunds.create({ payment_intent: call.args.orderId }); }\n"},
      {"agent/tools.ts": "export const tools = [\n  { type: 'function', function: { name: 'issue_refund', parameters: { orderId: 'string' } } },\n];\nasync function run(call, user) {\n  const o = await getOrder(call.args.orderId);\n  if (o.ownerId !== user.id) throw new Error('forbidden');\n  return requestUserConfirmation(o);\n}\n"})
+
+# ----------------------------------------------------------------- injection
+case("JS-NOSQL-001",
+     {"server/login.js": "const mongoose = require('mongoose');\napp.post('/login', async (req, res) => {\n  const u = await User.findOne({ email: req.body.email, password: req.body.password });\n});\n"},
+     {"server/login.js": "const mongoose = require('mongoose');\nmongoose.set('sanitizeFilter', true);\napp.post('/login', async (req, res) => {\n  const u = await User.findOne({ email: req.body.email, password: req.body.password });\n});\n"})
+case("PY-NOSQL-001",
+     {"app/db.py": "from pymongo import MongoClient\nfrom flask import request\ndef login():\n    return users.find_one(request.json)\n"},
+     {"app/db.py": "from pymongo import MongoClient\nfrom flask import request\ndef login():\n    email = request.json.get('email')\n    if not isinstance(email, str):\n        return None\n    return users.find_one({'email': {'$eq': email}})\n"})
+case("JS-SSTI-001",
+     {"server/render.js": "app.post('/preview', (req, res) => res.send(ejs.render(req.body.template, {})));\n"},
+     {"server/render.js": "app.post('/preview', (req, res) => res.send(ejs.render(TEMPLATE, { name: req.body.name })));\n"})
+case("PY-SSTI-001",
+     {"app/views.py": "from flask import request\nfrom jinja2 import Environment\nenv = Environment()\n@app.route('/p')\ndef p():\n    return env.from_string(request.args['t']).render()\n"},
+     {"app/views.py": "from flask import request\nfrom jinja2 import Environment\nenv = Environment()\n@app.route('/p')\ndef p():\n    return env.from_string('Hello {{ n }}').render(n=request.args['t'])\n"})
+case("JS-PROTO-001",
+     {"server/settings.js": "const _ = require('lodash');\napp.post('/settings', (req, res) => { _.merge(user.settings, req.body); res.end(); });\n"},
+     {"server/settings.js": "const _ = require('lodash');\nconst Settings = z.object({ theme: z.string() });\napp.post('/settings', (req, res) => { _.merge(user.settings, Settings.parse(req.body)); res.end(); });\n"})
+case("JS-REDOS-001",
+     {"server/search.js": "const re = new RegExp(req.query.q, 'i');\n"},
+     {"server/search.js": "const escapeStringRegexp = require('escape-string-regexp');\nconst re = new RegExp(escapeStringRegexp(req.query.q), 'i');\n"})
+case("PY-REDOS-001",
+     {"app/search.py": "import re\nfrom flask import request\ndef s():\n    return re.search(request.args['q'], text)\n"},
+     {"app/search.py": "import re\nfrom flask import request\ndef s():\n    return re.search(re.escape(request.args['q']), text)\n"})
+case("JS-CSV-001",
+     {"api/export.js": "const csv = Papa.unparse(rows);\nres.setHeader('Content-Type', 'text/csv');\nres.send(csv);\n"},
+     {"api/export.js": "const csv = Papa.unparse(rows, { escapeFormulae: true });\nres.setHeader('Content-Type', 'text/csv');\nres.send(csv);\n"})
+case("PY-CSV-001",
+     {"app/export.py": "import csv\nfrom django.http import HttpResponse\ndef export(request):\n    resp = HttpResponse(content_type='text/csv')\n    w = csv.writer(resp)\n    for u in users: w.writerow([u.name])\n    return resp\n"},
+     {"app/export.py": "import csv\nfrom django.http import HttpResponse\ndef cell(v):\n    return \"'\" + v if str(v).startswith(('=', '+', '-', '@')) else v\ndef export(request):\n    resp = HttpResponse(content_type='text/csv')\n    w = csv.writer(resp)\n    for u in users: w.writerow([cell(u.name)])\n    return resp\n"})
+case("JS-EMAIL-001",
+     {"api/contact.js": "const nodemailer = require('nodemailer');\nawait transporter.sendMail({ to: ADMIN, subject: 'Contact', html: `<p>${req.body.message}</p>` });\n"},
+     {"api/contact.js": "const nodemailer = require('nodemailer');\nconst escapeHtml = require('escape-html');\nawait transporter.sendMail({ to: ADMIN, subject: 'Contact', html: `<p>${escapeHtml(req.body.message)}</p>` });\n"})
+case("PY-EMAIL-001",
+     {"app/mail.py": "from django.core.mail import send_mail\ndef contact(request):\n    html_message = f\"<p>{request.POST['message']}</p>\"\n    send_mail('Contact', '', 'a@x', ['b@x'], html_message=html_message)\n"},
+     {"app/mail.py": "from django.core.mail import send_mail\nfrom django.utils.html import escape\ndef contact(request):\n    html_message = f\"<p>{escape(request.POST['message'])}</p>\"\n    send_mail('Contact', '', 'a@x', ['b@x'], html_message=html_message)\n"})
+case("JS-XXE-001",
+     {"server/xml.js": "const libxmljs = require('libxmljs');\nconst doc = libxmljs.parseXml(req.body, { noent: true });\n"},
+     {"server/xml.js": "const libxmljs = require('libxmljs');\nconst doc = libxmljs.parseXml(req.body);\n"})
+case("PY-XXE-001",
+     {"app/xml.py": "from lxml import etree\ndef parse(data):\n    return etree.fromstring(data)\n"},
+     {"app/xml.py": "from defusedxml.lxml import fromstring\ndef parse(data):\n    return fromstring(data)  # lxml-compatible API\n"})
+case("JS-SSRF-002",
+     {"server/hooks.js": "async function notify(account, event) {\n  await fetch(account.webhookUrl, { method: 'POST', body: JSON.stringify(event) });\n}\n"},
+     {"server/hooks.js": "const { isPrivate } = require('./net');\nasync function notify(account, event) {\n  if (await isPrivate(account.webhookUrl)) return;\n  await fetch(account.webhookUrl, { method: 'POST', body: JSON.stringify(event) });\n}\n"})
+case("PY-SSRF-002",
+     {"app/hooks.py": "import requests\ndef notify(account, event):\n    requests.post(account.webhook_url, json=event, timeout=5)\n"},
+     {"app/hooks.py": "import requests, ipaddress, socket\nfrom urllib.parse import urlparse\ndef notify(account, event):\n    ip = ipaddress.ip_address(socket.gethostbyname(urlparse(account.webhook_url).hostname))\n    if ip.is_private or ip.is_loopback:\n        return\n    requests.post(account.webhook_url, json=event, timeout=5, allow_redirects=False)\n"})
