@@ -1,0 +1,27 @@
+# Example workflow. Copy into your project's .github/workflows/ and vendor the skill under tools/security-guardian.
+# Every action is pinned to a full commit SHA (verify the SHA against the action's release page before use).
+name: security-guardian
+on:
+  pull_request:          # never pull_request_target
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # only for SARIF upload
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2 - verify SHA
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Security Guardian pre-release gate
+        run: python3 tools/security-guardian/scripts/sg.py pre-release . --format md,sarif --out sg-report
+      - name: Upload SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@REPLACE_WITH_PINNED_SHA  # pin to a commit SHA
+        with:
+          sarif_file: sg-report/security-report.sarif

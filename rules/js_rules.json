@@ -1,0 +1,233 @@
+{
+ "_comment": "JavaScript/TypeScript line heuristics. No cross-file dataflow: every match is 'Suspected' and must be confirmed with context (the scanner prints the line). For real dataflow install Semgrep/Opengrep and supply rules.",
+ "rules": [
+  {
+   "id": "JS-SQLI-001",
+   "title": "SQL built with template literal / concatenation",
+   "severity": "High",
+   "pattern": "(\\.query|\\.execute|\\.raw|\\$queryRawUnsafe|\\$executeRawUnsafe|sequelize\\.query|knex\\.raw|\\.unsafe)\\s*\\(\\s*(`[^`]*\\$\\{|['\"][^'\"]*['\"]\\s*\\+)",
+   "cwe": "CWE-89",
+   "owasp": "A05:2025",
+   "cause": "User-controllable values may be interpolated into SQL text.",
+   "impact": "SQL injection: read/modify/delete any data.",
+   "fix": "Use parameterised queries (placeholders $1/? with a values array, or tagged $queryRaw`...${x}`).",
+   "verify": "Send a payload like ' OR '1'='1 to the endpoint in a test environment; it must not change results."
+  },
+  {
+   "id": "JS-XSS-001",
+   "title": "dangerouslySetInnerHTML without sanitizer",
+   "severity": "High",
+   "pattern": "dangerouslySetInnerHTML\\s*=\\s*\\{\\{\\s*__html\\s*:",
+   "exclude": "(DOMPurify|sanitize|purify|xss\\()",
+   "cwe": "CWE-79",
+   "owasp": "A05:2025",
+   "cause": "Raw HTML rendered into the DOM.",
+   "impact": "Stored/reflected XSS: session theft, actions as the victim.",
+   "fix": "Sanitize with DOMPurify or render as text."
+  },
+  {
+   "id": "JS-XSS-002",
+   "title": "Direct DOM HTML injection sink",
+   "severity": "Medium",
+   "pattern": "\\.(innerHTML|outerHTML)\\s*\\+?=(?!=)|document\\.write\\s*\\(|insertAdjacentHTML\\s*\\(|\\bv-html\\s*=|\\{@html\\s",
+   "exclude": "(DOMPurify|sanitize|textContent|(innerHTML|outerHTML)\\s*\\+?=\\s*(['\"])[^'\"$]*\\3\\s*;?\\s*$|(innerHTML|outerHTML)\\s*=\\s*`[^`$]*`\\s*;?\\s*$)",
+   "cwe": "CWE-79",
+   "owasp": "A05:2025",
+   "cause": "HTML string inserted into the page.",
+   "impact": "XSS if any part is user-controlled.",
+   "fix": "Use textContent / framework escaping, or sanitize."
+  },
+  {
+   "id": "JS-CMDI-001",
+   "title": "Shell command built from variables",
+   "severity": "High",
+   "pattern": "\\b(exec|execSync|spawnSync|spawn)\\s*\\(\\s*(`[^`]*\\$\\{|[^,)]*\\+\\s*(req|request|params|query|body|input|args))",
+   "cwe": "CWE-78",
+   "owasp": "A05:2025",
+   "cause": "child_process call with interpolated values (shell is used by exec).",
+   "impact": "Remote command execution.",
+   "fix": "Use execFile/spawn with an argument array and no shell; validate inputs."
+  },
+  {
+   "id": "JS-EVAL-001",
+   "title": "eval / new Function",
+   "severity": "High",
+   "pattern": "(?<![\\w.])eval\\s*\\(|new\\s+Function\\s*\\(|setTimeout\\s*\\(\\s*['\"`]|vm\\.runIn(New|This)?Context",
+   "cwe": "CWE-95",
+   "owasp": "A05:2025",
+   "cause": "Dynamic code evaluation.",
+   "impact": "Code injection.",
+   "fix": "Remove dynamic evaluation."
+  },
+  {
+   "id": "JS-SSRF-001",
+   "title": "Server-side request to user-supplied URL",
+   "severity": "High",
+   "pattern": "\\b(fetch|axios(\\.(get|post|put|request))?|got|request|needle|http\\.get|https\\.get)\\s*\\(\\s*(req\\.(query|body|params)|request\\.(query|body)|searchParams\\.get|params\\.|body\\.|url\\s*\\))",
+   "cwe": "CWE-918",
+   "owasp": "A01:2025",
+   "cause": "Outbound request URL comes from the client.",
+   "impact": "Access to internal services / cloud metadata (169.254.169.254).",
+   "fix": "Allowlist hosts; block private IP ranges after DNS resolution."
+  },
+  {
+   "id": "JS-REDIRECT-001",
+   "title": "Open redirect",
+   "severity": "Medium",
+   "pattern": "(res\\.redirect|redirect|NextResponse\\.redirect|router\\.push|window\\.location(\\.href)?\\s*=)\\s*\\(?\\s*(req\\.(query|body|params)|searchParams\\.get\\(|query\\.|params\\.(next|redirect|returnTo|url))",
+   "cwe": "CWE-601",
+   "owasp": "A01:2025",
+   "cause": "Redirect target taken from the request.",
+   "impact": "Phishing via trusted domain; OAuth token theft.",
+   "fix": "Only allow relative paths or an allowlist."
+  },
+  {
+   "id": "JS-PATH-001",
+   "title": "File path from request",
+   "severity": "High",
+   "pattern": "(readFile(Sync)?|createReadStream|sendFile|res\\.download|unlink(Sync)?|writeFile(Sync)?|path\\.join)\\s*\\([^)]*(req\\.(query|params|body)|searchParams\\.get)",
+   "cwe": "CWE-22",
+   "owasp": "A01:2025",
+   "cause": "Filesystem path built from user input.",
+   "impact": "Read/write arbitrary files (../../etc/passwd).",
+   "fix": "Resolve and verify the path stays inside an allowed base directory."
+  },
+  {
+   "id": "AUTH-JWT-001",
+   "title": "JWT decoded without verification",
+   "severity": "High",
+   "pattern": "\\bjwt\\.decode\\s*\\(|jwtDecode\\s*\\(|jose\\.decodeJwt\\s*\\(",
+   "exclude": "(verify|complete:\\s*true)",
+   "cwe": "CWE-347",
+   "owasp": "A07:2025",
+   "cause": "decode() reads claims without checking the signature.",
+   "impact": "If used for authorization, anyone can forge tokens (e.g. role=admin).",
+   "fix": "Use jwt.verify()/jwtVerify() with a fixed algorithm list on the server. decode() is only OK for display on the client.",
+   "confidence": "medium"
+  },
+  {
+   "id": "AUTH-JWT-002",
+   "title": "JWT 'none' algorithm or expiry ignored",
+   "severity": "Critical",
+   "pattern": "algorithms\\s*:\\s*\\[[^\\]]*['\"]none['\"]|ignoreExpiration\\s*:\\s*true|algorithm\\s*:\\s*['\"]none['\"]",
+   "cwe": "CWE-347",
+   "owasp": "A07:2025",
+   "cause": "Signature/expiry checks disabled.",
+   "impact": "Token forgery / replay.",
+   "fix": "Pin algorithms (e.g. ['HS256'] or ['RS256']) and enforce exp."
+  },
+  {
+   "id": "JS-CORS-001",
+   "title": "CORS allows any origin with credentials / reflects origin",
+   "severity": "High",
+   "pattern": "origin\\s*:\\s*(true|['\"]\\*['\"])[^\\n]*credentials\\s*:\\s*true|credentials\\s*:\\s*true[^\\n]*origin\\s*:\\s*(true|['\"]\\*['\"])|Access-Control-Allow-Origin['\"]\\s*,\\s*req\\.headers\\.origin",
+   "cwe": "CWE-942",
+   "owasp": "A02:2025",
+   "cause": "Any website can make authenticated requests and read responses.",
+   "impact": "Cross-site data theft from logged-in users.",
+   "fix": "Allowlist exact origins."
+  },
+  {
+   "id": "JS-CORS-002",
+   "title": "Wildcard CORS",
+   "severity": "Low",
+   "pattern": "Access-Control-Allow-Origin['\"]?\\s*[:,]\\s*['\"]\\*['\"]|cors\\(\\s*\\)",
+   "cwe": "CWE-942",
+   "owasp": "A02:2025",
+   "cause": "Any origin may read responses.",
+   "impact": "Fine for truly public APIs; dangerous for authenticated ones.",
+   "fix": "Restrict origins for authenticated endpoints.",
+   "confidence": "low"
+  },
+  {
+   "id": "JS-COOKIE-001",
+   "title": "Insecure session cookie flags",
+   "severity": "Medium",
+   "pattern": "httpOnly\\s*:\\s*false|secure\\s*:\\s*false|sameSite\\s*:\\s*['\"]none['\"]",
+   "cwe": "CWE-1004",
+   "owasp": "A07:2025",
+   "cause": "Cookie readable by JS or sent over HTTP.",
+   "impact": "Session theft via XSS or network.",
+   "fix": "httpOnly:true, secure:true, sameSite:'lax' or 'strict'."
+  },
+  {
+   "id": "SECRET-CLIENT-001",
+   "title": "Secret exposed via public env prefix",
+   "severity": "Critical",
+   "pattern": "(NEXT_PUBLIC_|VITE_|REACT_APP_|EXPO_PUBLIC_|NUXT_PUBLIC_|PUBLIC_)[A-Z0-9_]*(SECRET|SERVICE_ROLE|PRIVATE|PASSWORD|STRIPE_SK|SK_LIVE|OPENAI|ANTHROPIC|ADMIN)[A-Z0-9_]*",
+   "cwe": "CWE-200",
+   "owasp": "A04:2025",
+   "cause": "Variables with these prefixes are bundled into browser JavaScript.",
+   "impact": "The secret is downloadable by every visitor.",
+   "fix": "Remove the public prefix, use the key only in server code, rotate it.",
+   "confidence": "high"
+  },
+  {
+   "id": "JS-CRYPTO-001",
+   "title": "Math.random() used for security token",
+   "severity": "High",
+   "pattern": "(token|secret|password|passwd|otp|reset|nonce|session|apikey|api_key|code)[^\\n]{0,40}Math\\.random\\(|Math\\.random\\(\\)[^\\n]{0,60}(token|secret|password|otp|reset|nonce)",
+   "cwe": "CWE-338",
+   "owasp": "A04:2025",
+   "cause": "Math.random is predictable.",
+   "impact": "Guessable reset links / tokens.",
+   "fix": "Use crypto.randomBytes / crypto.getRandomValues / randomUUID."
+  },
+  {
+   "id": "JS-CRYPTO-002",
+   "title": "Weak hash for passwords",
+   "severity": "High",
+   "pattern": "createHash\\(\\s*['\"](md5|sha1|sha256)['\"]\\s*\\)[^\\n]*(password|passwd|pwd)|(password|passwd|pwd)[^\\n]*createHash\\(\\s*['\"](md5|sha1|sha256)['\"]",
+   "cwe": "CWE-916",
+   "owasp": "A04:2025",
+   "cause": "Fast hashes are brute-forceable.",
+   "impact": "Password database cracked after any leak.",
+   "fix": "Use bcrypt/argon2/scrypt."
+  },
+  {
+   "id": "JS-ERR-001",
+   "title": "Stack trace / raw error returned to client",
+   "severity": "Medium",
+   "pattern": "res\\.(send|json|status\\(\\d+\\)\\.(send|json))\\s*\\([^)]*(err|error|e)\\.(stack|message)|res\\.(send|json)\\s*\\(\\s*(err|error)\\s*\\)",
+   "cwe": "CWE-209",
+   "owasp": "A10:2025",
+   "cause": "Internal error details sent in responses.",
+   "impact": "Leaks internals, SQL, paths.",
+   "fix": "Log server-side; return a generic message."
+  },
+  {
+   "id": "BL-MASS-001",
+   "title": "Mass assignment from request body",
+   "severity": "High",
+   "pattern": "\\.(create|update|updateOne|updateMany|findByIdAndUpdate|findOneAndUpdate|insert|upsert|save)\\s*\\(\\s*(\\{\\s*data\\s*:\\s*)?(req\\.body|body|await\\s+req\\.json\\(\\))\\s*[,)}]|\\.\\.\\.(req\\.body|body)\\b",
+   "cwe": "CWE-915",
+   "owasp": "A01:2025",
+   "cause": "Whole request body written to the database.",
+   "impact": "Users can set fields like role, isAdmin, balance, ownerId.",
+   "fix": "Pick allowed fields explicitly (zod schema / allowlist)."
+  },
+  {
+   "id": "JS-DESER-001",
+   "title": "Unsafe deserialization",
+   "severity": "High",
+   "pattern": "unserialize\\s*\\(|node-serialize|yaml\\.load\\s*\\((?![^)]*(JSON_SCHEMA|FAILSAFE|CORE_SCHEMA))|v8\\.deserialize\\s*\\(",
+   "exclude": "safeLoad",
+   "cwe": "CWE-502",
+   "owasp": "A08:2025",
+   "cause": "Deserializing untrusted data can execute code.",
+   "impact": "Remote code execution.",
+   "fix": "Use JSON.parse / safe schemas."
+  },
+  {
+   "id": "JS-TLS-001",
+   "title": "TLS certificate verification disabled",
+   "severity": "High",
+   "pattern": "rejectUnauthorized\\s*:\\s*false|NODE_TLS_REJECT_UNAUTHORIZED\\s*=\\s*['\"]?0",
+   "cwe": "CWE-295",
+   "owasp": "A04:2025",
+   "cause": "Certificates are not checked.",
+   "impact": "Man-in-the-middle.",
+   "fix": "Remove; fix the certificate chain instead."
+  }
+ ]
+}

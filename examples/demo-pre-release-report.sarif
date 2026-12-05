@@ -1,0 +1,2893 @@
+{
+ "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+ "version": "2.1.0",
+ "runs": [
+  {
+   "tool": {
+    "driver": {
+     "name": "security-guardian",
+     "version": "0.1.0",
+     "rules": [
+      {
+       "id": "AGENT-PERM-001",
+       "name": "AGENT-PERM-001",
+       "shortDescription": {
+        "text": "Agent permission prompts disabled (bypassPermissions)"
+       },
+       "help": {
+        "text": "Use default or acceptEdits mode."
+       },
+       "properties": {
+        "tags": [
+         "CWE-862",
+         "LLM06:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "SECRET-GITHUB-TOKEN",
+       "name": "SECRET-GITHUB-TOKEN",
+       "shortDescription": {
+        "text": "GitHub Token"
+       },
+       "help": {
+        "text": "1) Revoke/rotate the credential at the provider NOW (deleting it from code does not invalidate it). 2) Replace it with an environment variable / secret manager reference. 3) If it was committed, purge it from git history (git filter-repo / BFG) and force-push, and treat it as compromised anyway. 4) Check the provider's access logs for misuse."
+       },
+       "properties": {
+        "tags": [
+         "CWE-798",
+         "A04:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "CI-PRT-001",
+       "name": "CI-PRT-001",
+       "shortDescription": {
+        "text": "pull_request_target checks out untrusted PR code"
+       },
+       "help": {
+        "text": "Use pull_request, or never checkout/execute PR code in pull_request_target."
+       },
+       "properties": {
+        "tags": [
+         "CWE-829",
+         "A03:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "SECRET-OPENAI-KEY",
+       "name": "SECRET-OPENAI-KEY",
+       "shortDescription": {
+        "text": "OpenAI API Key"
+       },
+       "help": {
+        "text": "1) Revoke/rotate the credential at the provider NOW (deleting it from code does not invalidate it). 2) Replace it with an environment variable / secret manager reference. 3) If it was committed, purge it from git history (git filter-repo / BFG) and force-push, and treat it as compromised anyway. 4) Check the provider's access logs for misuse."
+       },
+       "properties": {
+        "tags": [
+         "CWE-798",
+         "A04:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "SECRET-AWS-ACCESS-KEY-ID",
+       "name": "SECRET-AWS-ACCESS-KEY-ID",
+       "shortDescription": {
+        "text": "AWS Access Key ID"
+       },
+       "help": {
+        "text": "1) Revoke/rotate the credential at the provider NOW (deleting it from code does not invalidate it). 2) Replace it with an environment variable / secret manager reference. 3) If it was committed, purge it from git history (git filter-repo / BFG) and force-push, and treat it as compromised anyway. 4) Check the provider's access logs for misuse."
+       },
+       "properties": {
+        "tags": [
+         "CWE-798",
+         "A04:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "SECRET-STRIPE-SECRET",
+       "name": "SECRET-STRIPE-SECRET",
+       "shortDescription": {
+        "text": "Stripe Secret / Restricted Key"
+       },
+       "help": {
+        "text": "1) Revoke/rotate the credential at the provider NOW (deleting it from code does not invalidate it). 2) Replace it with an environment variable / secret manager reference. 3) If it was committed, purge it from git history (git filter-repo / BFG) and force-push, and treat it as compromised anyway. 4) Check the provider's access logs for misuse."
+       },
+       "properties": {
+        "tags": [
+         "CWE-798",
+         "A04:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "DEPLOY-CONT-001",
+       "name": "DEPLOY-CONT-001",
+       "shortDescription": {
+        "text": "Privileged container"
+       },
+       "help": {
+        "text": "Remove privileged; add only required cap_add."
+       },
+       "properties": {
+        "tags": [
+         "CWE-250",
+         "A02:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "DEPLOY-CONT-002",
+       "name": "DEPLOY-CONT-002",
+       "shortDescription": {
+        "text": "Docker socket mounted into container"
+       },
+       "help": {
+        "text": "Remove the mount."
+       },
+       "properties": {
+        "tags": [
+         "CWE-250",
+         "A02:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "BL-FIREBASE-001",
+       "name": "BL-FIREBASE-001",
+       "shortDescription": {
+        "text": "Firebase rule allows public access"
+       },
+       "help": {
+        "text": "Require request.auth != null AND ownership (request.auth.uid == resource.data.userId)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-284",
+         "A01:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "PY-SQLI-001",
+       "name": "PY-SQLI-001",
+       "shortDescription": {
+        "text": "SQL injection: request data interpolated into query"
+       },
+       "help": {
+        "text": "Use parameters: cursor.execute('... WHERE id = %s', (value,)) / ORM filters."
+       },
+       "properties": {
+        "tags": [
+         "CWE-89",
+         "A05:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "PY-CMDI-001",
+       "name": "PY-CMDI-001",
+       "shortDescription": {
+        "text": "OS command injection (shell=True)"
+       },
+       "help": {
+        "text": "Use an argv list and shell=False."
+       },
+       "properties": {
+        "tags": [
+         "CWE-78",
+         "A05:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "PY-SSTI-001",
+       "name": "PY-SSTI-001",
+       "shortDescription": {
+        "text": "Server-side template injection"
+       },
+       "help": {
+        "text": "Use render_template with a static template and pass data as variables."
+       },
+       "properties": {
+        "tags": [
+         "CWE-1336",
+         "A05:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "PY-DESER-001",
+       "name": "PY-DESER-001",
+       "shortDescription": {
+        "text": "Unsafe deserialization (pickle.loads)"
+       },
+       "help": {
+        "text": "Use JSON or a schema-validated format."
+       },
+       "properties": {
+        "tags": [
+         "CWE-502",
+         "A08:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "AUTH-JWT-003",
+       "name": "AUTH-JWT-003",
+       "shortDescription": {
+        "text": "JWT signature verification disabled"
+       },
+       "help": {
+        "text": "Verify signatures with a pinned algorithms=[...] list."
+       },
+       "properties": {
+        "tags": [
+         "CWE-347",
+         "A07:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "CFG-DEBUG-003",
+       "name": "CFG-DEBUG-003",
+       "shortDescription": {
+        "text": "Debug server exposed on all interfaces"
+       },
+       "help": {
+        "text": "Bind 127.0.0.1 and disable debug."
+       },
+       "properties": {
+        "tags": [
+         "CWE-489",
+         "A02:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "BL-RLS-001",
+       "name": "BL-RLS-001",
+       "shortDescription": {
+        "text": "Supabase/Postgres table 'profiles' created without Row Level Security"
+       },
+       "help": {
+        "text": "ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY; then add policies using auth.uid()."
+       },
+       "properties": {
+        "tags": [
+         "CWE-284",
+         "A01:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "BL-RLS-002",
+       "name": "BL-RLS-002",
+       "shortDescription": {
+        "text": "RLS policy 'all' on notes allows everyone (true)"
+       },
+       "help": {
+        "text": "Use auth.uid() = user_id (and a role check for admin access)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-284",
+         "A01:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "BL-PAY-002",
+       "name": "BL-PAY-002",
+       "shortDescription": {
+        "text": "Payment webhook without signature verification"
+       },
+       "help": {
+        "text": "Verify with stripe.webhooks.constructEvent(rawBody, sig, whsec) (raw body, not parsed JSON)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-345",
+         "A08:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "BL-PAY-001",
+       "name": "BL-PAY-001",
+       "shortDescription": {
+        "text": "Payment amount taken from client request"
+       },
+       "help": {
+        "text": "Send only a product/price ID from the client; look up the price on the server (or use Stripe Price IDs)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-602",
+         "A06:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "BL-SUPA-001",
+       "name": "BL-SUPA-001",
+       "shortDescription": {
+        "text": "Supabase service_role used in client-side code"
+       },
+       "help": {
+        "text": "Use the anon key in the browser; keep service_role on the server only; rotate the key."
+       },
+       "properties": {
+        "tags": [
+         "CWE-284",
+         "A01:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "SECRET-CLIENT-001",
+       "name": "SECRET-CLIENT-001",
+       "shortDescription": {
+        "text": "Secret exposed via public env prefix"
+       },
+       "help": {
+        "text": "Remove the public prefix, use the key only in server code, rotate it."
+       },
+       "properties": {
+        "tags": [
+         "CWE-200",
+         "A04:2025"
+        ],
+        "security-severity": "9.5"
+       }
+      },
+      {
+       "id": "AGENT-PERM-002",
+       "name": "AGENT-PERM-002",
+       "shortDescription": {
+        "text": "Broad shell permission pre-approved"
+       },
+       "help": {
+        "text": "Allow only specific safe commands."
+       },
+       "properties": {
+        "tags": [
+         "CWE-250",
+         "LLM06:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "AGENT-MCP-001",
+       "name": "AGENT-MCP-001",
+       "shortDescription": {
+        "text": "All project MCP servers auto-enabled"
+       },
+       "help": {
+        "text": "Set to false and approve servers individually."
+       },
+       "properties": {
+        "tags": [
+         "CWE-829",
+         "LLM06:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "SECRET-ENVFILE-001",
+       "name": "SECRET-ENVFILE-001",
+       "shortDescription": {
+        "text": "Environment file .env present and NOT git-ignored"
+       },
+       "help": {
+        "text": "Add `.env*` (except .env.example) to .gitignore; keep secrets in the host's secret manager."
+       },
+       "properties": {
+        "tags": [
+         "CWE-538"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "CI-PIN-001",
+       "name": "CI-PIN-001",
+       "shortDescription": {
+        "text": "Action aquasecurity/trivy-action pinned to mutable ref 'master'"
+       },
+       "help": {
+        "text": "Pin to a full 40-char commit SHA (with a version comment)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-829",
+         "A03:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "CI-INJ-001",
+       "name": "CI-INJ-001",
+       "shortDescription": {
+        "text": "Untrusted event data interpolated into a run step"
+       },
+       "help": {
+        "text": "Pass via env: (e.g. env: TITLE: ${{ github.event.issue.title }}) and use \"$TITLE\"."
+       },
+       "properties": {
+        "tags": [
+         "CWE-94",
+         "A03:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "MCP-FS-001",
+       "name": "MCP-FS-001",
+       "shortDescription": {
+        "text": "Filesystem MCP server can access root or entire home"
+       },
+       "help": {
+        "text": "Restrict to specific project directories."
+       },
+       "properties": {
+        "tags": [
+         "CWE-732",
+         "LLM06:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "SECRET-MCP-001",
+       "name": "SECRET-MCP-001",
+       "shortDescription": {
+        "text": "Credential stored in plain text in MCP config"
+       },
+       "help": {
+        "text": "Move to an OS keychain or environment variable reference; rotate the exposed key."
+       },
+       "properties": {
+        "tags": [
+         "CWE-798",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "MCP-PERM-001",
+       "name": "MCP-PERM-001",
+       "shortDescription": {
+        "text": "MCP tools auto-approved (autoApprove)"
+       },
+       "help": {
+        "text": "Remove auto-approval for write/exec/network tools."
+       },
+       "properties": {
+        "tags": [
+         "CWE-862",
+         "LLM06:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "MCP-NET-001",
+       "name": "MCP-NET-001",
+       "shortDescription": {
+        "text": "Remote MCP server over plain HTTP"
+       },
+       "help": {
+        "text": "Use https."
+       },
+       "properties": {
+        "tags": [
+         "CWE-319",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "DEP-RCE-001",
+       "name": "DEP-RCE-001",
+       "shortDescription": {
+        "text": "Dockerfile pipes remote script to shell"
+       },
+       "help": {
+        "text": "Download, verify checksum, then run."
+       },
+       "properties": {
+        "tags": [
+         "CWE-494",
+         "A08:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "SECRET-DOCKER-001",
+       "name": "SECRET-DOCKER-001",
+       "shortDescription": {
+        "text": "Secret baked into image via ENV/ARG"
+       },
+       "help": {
+        "text": "Use build secrets (--mount=type=secret) or runtime env."
+       },
+       "properties": {
+        "tags": [
+         "CWE-538",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "DEPLOY-DB-001",
+       "name": "DEPLOY-DB-001",
+       "shortDescription": {
+        "text": "PostgreSQL port published on all interfaces"
+       },
+       "help": {
+        "text": "Remove the port mapping or use 127.0.0.1:5432:5432."
+       },
+       "properties": {
+        "tags": [
+         "CWE-668",
+         "A02:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "SECRET-COMPOSE-001",
+       "name": "SECRET-COMPOSE-001",
+       "shortDescription": {
+        "text": "Hard-coded POSTGRES_PASSWORD in compose file"
+       },
+       "help": {
+        "text": "Use env_file (git-ignored) or Docker secrets; rotate."
+       },
+       "properties": {
+        "tags": [
+         "CWE-798",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "BL-FIREBASE-002",
+       "name": "BL-FIREBASE-002",
+       "shortDescription": {
+        "text": "Firebase rule only checks login, not ownership"
+       },
+       "help": {
+        "text": "Compare request.auth.uid with the document owner field."
+       },
+       "properties": {
+        "tags": [
+         "CWE-639",
+         "A01:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "DEPLOY-TLS-001",
+       "name": "DEPLOY-TLS-001",
+       "shortDescription": {
+        "text": "Legacy TLS/SSL protocols enabled"
+       },
+       "help": {
+        "text": "ssl_protocols TLSv1.2 TLSv1.3;"
+       },
+       "properties": {
+        "tags": [
+         "CWE-327",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "DEP-TYPO-001",
+       "name": "DEP-TYPO-001",
+       "shortDescription": {
+        "text": "'expresss' looks like a typo of popular package 'express'"
+       },
+       "help": {
+        "text": "Verify you meant 'express'."
+       },
+       "properties": {
+        "tags": [
+         "CWE-1357",
+         "A03:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "AUTH-RESET-001",
+       "name": "AUTH-RESET-001",
+       "shortDescription": {
+        "text": "Password reset token generated with weak randomness"
+       },
+       "help": {
+        "text": "secrets.token_urlsafe(32) / crypto.randomBytes(32); store hashed; expire in <=1h; single use."
+       },
+       "properties": {
+        "tags": [
+         "CWE-640",
+         "A07:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "PY-SSRF-001",
+       "name": "PY-SSRF-001",
+       "shortDescription": {
+        "text": "Server-side request forgery"
+       },
+       "help": {
+        "text": "Allowlist hosts; resolve DNS and reject private/link-local IPs; disable redirects."
+       },
+       "properties": {
+        "tags": [
+         "CWE-918",
+         "A01:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "PY-TLS-001",
+       "name": "PY-TLS-001",
+       "shortDescription": {
+        "text": "TLS verification disabled (verify=False)"
+       },
+       "help": {
+        "text": "Remove verify=False."
+       },
+       "properties": {
+        "tags": [
+         "CWE-295",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "PY-PATH-001",
+       "name": "PY-PATH-001",
+       "shortDescription": {
+        "text": "Path traversal: file path from request"
+       },
+       "help": {
+        "text": "Use werkzeug.utils.safe_join / resolve() and verify the result stays inside the base dir."
+       },
+       "properties": {
+        "tags": [
+         "CWE-22",
+         "A01:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "PY-DESER-002",
+       "name": "PY-DESER-002",
+       "shortDescription": {
+        "text": "yaml.load without SafeLoader"
+       },
+       "help": {
+        "text": "Use yaml.safe_load()."
+       },
+       "properties": {
+        "tags": [
+         "CWE-502",
+         "A08:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "PY-CRYPTO-002",
+       "name": "PY-CRYPTO-002",
+       "shortDescription": {
+        "text": "Non-cryptographic random for security value"
+       },
+       "help": {
+        "text": "Use the secrets module."
+       },
+       "properties": {
+        "tags": [
+         "CWE-338",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "CFG-DEBUG-002",
+       "name": "CFG-DEBUG-002",
+       "shortDescription": {
+        "text": "app.run(debug=True)"
+       },
+       "help": {
+        "text": "Never enable debug outside local development; use an env flag."
+       },
+       "properties": {
+        "tags": [
+         "CWE-489",
+         "A02:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "JS-XSS-001",
+       "name": "JS-XSS-001",
+       "shortDescription": {
+        "text": "dangerouslySetInnerHTML without sanitizer"
+       },
+       "help": {
+        "text": "Sanitize with DOMPurify or render as text."
+       },
+       "properties": {
+        "tags": [
+         "CWE-79",
+         "A05:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "BL-IDOR-001",
+       "name": "BL-IDOR-001",
+       "shortDescription": {
+        "text": "Possible IDOR: GET /api/orders/:id has no ownership check"
+       },
+       "help": {
+        "text": "Query with both conditions: WHERE id = :id AND owner_id = :current_user (or rely on enforced RLS)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-639",
+         "A01:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "JS-SQLI-001",
+       "name": "JS-SQLI-001",
+       "shortDescription": {
+        "text": "SQL built with template literal / concatenation"
+       },
+       "help": {
+        "text": "Use parameterised queries (placeholders $1/? with a values array, or tagged $queryRaw`...${x}`)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-89",
+         "A05:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "BL-ADMIN-001",
+       "name": "BL-ADMIN-001",
+       "shortDescription": {
+        "text": "Admin route without server-side role check: /api/admin/delete-user"
+       },
+       "help": {
+        "text": "Check the user's role on the server inside the handler or a middleware applied to this route."
+       },
+       "properties": {
+        "tags": [
+         "CWE-285",
+         "A01:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "BL-MASS-001",
+       "name": "BL-MASS-001",
+       "shortDescription": {
+        "text": "Mass assignment from request body"
+       },
+       "help": {
+        "text": "Pick allowed fields explicitly (zod schema / allowlist)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-915",
+         "A01:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "JS-CRYPTO-001",
+       "name": "JS-CRYPTO-001",
+       "shortDescription": {
+        "text": "Math.random() used for security token"
+       },
+       "help": {
+        "text": "Use crypto.randomBytes / crypto.getRandomValues / randomUUID."
+       },
+       "properties": {
+        "tags": [
+         "CWE-338",
+         "A04:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "JS-CORS-001",
+       "name": "JS-CORS-001",
+       "shortDescription": {
+        "text": "CORS allows any origin with credentials / reflects origin"
+       },
+       "help": {
+        "text": "Allowlist exact origins."
+       },
+       "properties": {
+        "tags": [
+         "CWE-942",
+         "A02:2025"
+        ],
+        "security-severity": "8.0"
+       }
+      },
+      {
+       "id": "DEPLOY-PERM-002",
+       "name": "DEPLOY-PERM-002",
+       "shortDescription": {
+        "text": "Sensitive file readable by group/others"
+       },
+       "help": {
+        "text": "chmod 600"
+       },
+       "properties": {
+        "tags": [
+         "CWE-732",
+         "A02:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "CI-PERM-001",
+       "name": "CI-PERM-001",
+       "shortDescription": {
+        "text": "Workflow token has write-all permissions"
+       },
+       "help": {
+        "text": "Set minimal per-job permissions (contents: read)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-250",
+         "A02:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "MCP-SUPPLY-001",
+       "name": "MCP-SUPPLY-001",
+       "shortDescription": {
+        "text": "MCP server runs an unpinned npm package"
+       },
+       "help": {
+        "text": "Pin an exact version (e.g. @modelcontextprotocol/server-filesystem@x.y.z) and review it."
+       },
+       "properties": {
+        "tags": [
+         "CWE-829",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "MCP-SUPPLY-002",
+       "name": "MCP-SUPPLY-002",
+       "shortDescription": {
+        "text": "MCP server runs an unpinned Python package"
+       },
+       "help": {
+        "text": "Pin with pkg==x.y.z."
+       },
+       "properties": {
+        "tags": [
+         "CWE-829",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "MCP-EXEC-001",
+       "name": "MCP-EXEC-001",
+       "shortDescription": {
+        "text": "MCP server exposes command execution"
+       },
+       "help": {
+        "text": "Keep only if needed; never combine with auto-approval."
+       },
+       "properties": {
+        "tags": [
+         "CWE-78",
+         "LLM06:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEP-ROOT-001",
+       "name": "DEP-ROOT-001",
+       "shortDescription": {
+        "text": "Container runs as root (no USER)"
+       },
+       "help": {
+        "text": "Add `USER 10001` (non-root) after installing packages."
+       },
+       "properties": {
+        "tags": [
+         "CWE-250",
+         "A02:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEP-IMG-001",
+       "name": "DEP-IMG-001",
+       "shortDescription": {
+        "text": "Base image not pinned: node:latest"
+       },
+       "help": {
+        "text": "Pin a version tag and digest (image:1.2.3@sha256:...)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-1104",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEPLOY-NGINX-001",
+       "name": "DEPLOY-NGINX-001",
+       "shortDescription": {
+        "text": "Directory listing enabled (autoindex on)"
+       },
+       "help": {
+        "text": "autoindex off."
+       },
+       "properties": {
+        "tags": [
+         "CWE-548",
+         "A02:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEP-PIN-001",
+       "name": "DEP-PIN-001",
+       "shortDescription": {
+        "text": "lodash has an unbounded version range"
+       },
+       "help": {
+        "text": "Use an exact or caret range plus a lockfile."
+       },
+       "properties": {
+        "tags": [
+         "CWE-1104",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEP-SRC-001",
+       "name": "DEP-SRC-001",
+       "shortDescription": {
+        "text": "left-pad installed from non-registry source"
+       },
+       "help": {
+        "text": "Publish/consume a registry version or pin to a commit SHA."
+       },
+       "properties": {
+        "tags": [
+         "CWE-829",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEP-LOCK-001",
+       "name": "DEP-LOCK-001",
+       "shortDescription": {
+        "text": "No lockfile for package.json"
+       },
+       "help": {
+        "text": "Commit a lockfile; use `npm ci`."
+       },
+       "properties": {
+        "tags": [
+         "CWE-1104",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEP-IDX-001",
+       "name": "DEP-IDX-001",
+       "shortDescription": {
+        "text": "Custom/extra package index"
+       },
+       "help": {
+        "text": "Use a single index (--index-url) or a proxy with namespace rules."
+       },
+       "properties": {
+        "tags": [
+         "CWE-427",
+         "A03:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "PY-REDIRECT-001",
+       "name": "PY-REDIRECT-001",
+       "shortDescription": {
+        "text": "Open redirect"
+       },
+       "help": {
+        "text": "Allow only relative paths or an allowlist (url_has_allowed_host_and_scheme)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-601",
+         "A01:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "BL-PAY-003",
+       "name": "BL-PAY-003",
+       "shortDescription": {
+        "text": "Webhook lacks idempotency (duplicate fulfilment)"
+       },
+       "help": {
+        "text": "Store processed event IDs with a unique constraint and skip duplicates."
+       },
+       "properties": {
+        "tags": [
+         "CWE-841",
+         "A06:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "BL-RATE-001",
+       "name": "BL-RATE-001",
+       "shortDescription": {
+        "text": "No rate limiting found for /api/login"
+       },
+       "help": {
+        "text": "Add per-IP and per-account rate limits (e.g. express-rate-limit, slowapi, Upstash Ratelimit)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-307",
+         "A07:2025"
+        ],
+        "security-severity": "5.5"
+       }
+      },
+      {
+       "id": "DEPLOY-LOG-001",
+       "name": "DEPLOY-LOG-001",
+       "shortDescription": {
+        "text": "No logging/audit framework detected"
+       },
+       "help": {
+        "text": "Log auth events and admin actions with a structured logger; send to a retained store."
+       },
+       "properties": {
+        "tags": [
+         "CWE-778",
+         "A09:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "MCP-NET-002",
+       "name": "MCP-NET-002",
+       "shortDescription": {
+        "text": "MCP server connects to an unrecognised host"
+       },
+       "help": {
+        "text": "Confirm you trust the operator of this host."
+       },
+       "properties": {
+        "tags": [
+         "LLM06:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "CFG-DEBUG-001",
+       "name": "CFG-DEBUG-001",
+       "shortDescription": {
+        "text": "DEBUG = True"
+       },
+       "help": {
+        "text": "Read DEBUG from the environment and default to False."
+       },
+       "properties": {
+        "tags": [
+         "CWE-489",
+         "A02:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "DEPLOY-NGINX-002",
+       "name": "DEPLOY-NGINX-002",
+       "shortDescription": {
+        "text": "server_tokens not disabled"
+       },
+       "help": {
+        "text": "server_tokens off;"
+       },
+       "properties": {
+        "tags": [
+         "CWE-200",
+         "A02:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "DEPLOY-HSTS-001",
+       "name": "DEPLOY-HSTS-001",
+       "shortDescription": {
+        "text": "HTTPS server without HSTS header"
+       },
+       "help": {
+        "text": "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;"
+       },
+       "properties": {
+        "tags": [
+         "CWE-319",
+         "A02:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "DEPLOY-NGINX-003",
+       "name": "DEPLOY-NGINX-003",
+       "shortDescription": {
+        "text": "No rule blocking dotfiles (.git/.env)"
+       },
+       "help": {
+        "text": "location ~ /\\.(?!well-known) { deny all; }"
+       },
+       "properties": {
+        "tags": [
+         "CWE-538",
+         "A02:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "DEP-PIN-002",
+       "name": "DEP-PIN-002",
+       "shortDescription": {
+        "text": "flask not pinned to an exact version"
+       },
+       "help": {
+        "text": "Pin with == and use hashes (pip-compile --generate-hashes / uv lock)."
+       },
+       "properties": {
+        "tags": [
+         "CWE-1104",
+         "A03:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "AUTH-RESET-002",
+       "name": "AUTH-RESET-002",
+       "shortDescription": {
+        "text": "Password reset token without expiry"
+       },
+       "help": {
+        "text": "Expire tokens within an hour and invalidate after use."
+       },
+       "properties": {
+        "tags": [
+         "CWE-640",
+         "A07:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      },
+      {
+       "id": "BL-CLIENTAUTHZ-001",
+       "name": "BL-CLIENTAUTHZ-001",
+       "shortDescription": {
+        "text": "Authorization decision in frontend component"
+       },
+       "help": {
+        "text": "Make sure every corresponding API route checks the role on the server."
+       },
+       "properties": {
+        "tags": [
+         "CWE-602",
+         "A01:2025"
+        ],
+        "security-severity": "3.0"
+       }
+      }
+     ]
+    }
+   },
+   "results": [
+    {
+     "ruleId": "AGENT-PERM-001",
+     "level": "error",
+     "message": {
+      "text": "Agent permission prompts disabled (bypassPermissions) [Confirmed] defaultMode=bypassPermissions"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "fafbdc04b43e3f95"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".claude/settings.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-GITHUB-TOKEN",
+     "level": "error",
+     "message": {
+      "text": "GitHub Token [Confirmed] [file] ghp_\u2026[REDACTED len=40 sha256:337aee45]"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "99a4daf878aaf9fb"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".env"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CI-PRT-001",
+     "level": "error",
+     "message": {
+      "text": "pull_request_target checks out untrusted PR code [Confirmed] pull_request_target + checkout of PR head"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "b465e9ce4a95be34"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".github/workflows/ci.yml"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-OPENAI-KEY",
+     "level": "error",
+     "message": {
+      "text": "OpenAI API Key [Confirmed] [file] sk-p\u2026[REDACTED len=56 sha256:f50cac28]"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "00f8b0ee6f4e954c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-AWS-ACCESS-KEY-ID",
+     "level": "error",
+     "message": {
+      "text": "AWS Access Key ID [Confirmed] [file] AKIA\u2026[REDACTED len=20 sha256:a93e68f8]"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "be4c813d35eb6562"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "config.py"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-STRIPE-SECRET",
+     "level": "error",
+     "message": {
+      "text": "Stripe Secret / Restricted Key [Confirmed] [file] sk_l\u2026[REDACTED len=38 sha256:9b5960eb]"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "5f039a9efcc6284d"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "config.py"
+        },
+        "region": {
+         "startLine": 2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-CONT-001",
+     "level": "error",
+     "message": {
+      "text": "Privileged container [Confirmed] privileged: true"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "aa099274c7e1a49b"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "docker-compose.yml"
+        },
+        "region": {
+         "startLine": 9
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-CONT-002",
+     "level": "error",
+     "message": {
+      "text": "Docker socket mounted into container [Confirmed] - /var/run/docker.sock:/var/run/docker.sock"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "be360401c3819e4e"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "docker-compose.yml"
+        },
+        "region": {
+         "startLine": 11
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-FIREBASE-001",
+     "level": "error",
+     "message": {
+      "text": "Firebase rule allows public access [Confirmed] match /users/{u} { allow read, write: if true; }"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9ff7bd10d1748cb3"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "firestore.rules"
+        },
+        "region": {
+         "startLine": 4
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-SQLI-001",
+     "level": "error",
+     "message": {
+      "text": "SQL injection: request data interpolated into query [Suspected] return str(sqlite3.connect('x').cursor().execute(q).fetchall())"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "e43bc79ade98eb88"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 9
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-CMDI-001",
+     "level": "error",
+     "message": {
+      "text": "OS command injection (shell=True) [Suspected] return subprocess.check_output('ping -c1 ' + host, shell=True)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "c8cc3553d63e039d"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 19
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-SSTI-001",
+     "level": "error",
+     "message": {
+      "text": "Server-side template injection [Suspected] return render_template_string('Hi ' + request.args.get('n', ''))"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9a9d3a3817165474"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 35
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-DESER-001",
+     "level": "error",
+     "message": {
+      "text": "Unsafe deserialization (pickle.loads) [Suspected] return str(pickle.loads(request.data))"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "6a82819822aa4b30"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 39
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AUTH-JWT-003",
+     "level": "error",
+     "message": {
+      "text": "JWT signature verification disabled [Confirmed] return jwt.decode(t, options={'verify_signature': False})"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "7441df6c19c39bb2"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 48
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CFG-DEBUG-003",
+     "level": "error",
+     "message": {
+      "text": "Debug server exposed on all interfaces [Confirmed] app.run(host='0.0.0.0', debug=True)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "0025a9a0ddb311ad"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 51
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-RLS-001",
+     "level": "error",
+     "message": {
+      "text": "Supabase/Postgres table 'profiles' created without Row Level Security [Suspected] create table profiles (no ENABLE ROW LEVEL SECURITY in this file)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9da1e3abc164b25e"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "supabase/migrations/001_init.sql"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-RLS-002",
+     "level": "error",
+     "message": {
+      "text": "RLS policy 'all' on notes allows everyone (true) [Confirmed] create policy \"all\" on public.notes for all using (true);"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9d7f7008319d5274"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "supabase/migrations/001_init.sql"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-PAY-002",
+     "level": "error",
+     "message": {
+      "text": "Payment webhook without signature verification [Suspected] handles payment events; no constructEvent/HMAC verification found"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "40792871090404fb"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-PAY-001",
+     "level": "error",
+     "message": {
+      "text": "Payment amount taken from client request [Suspected] const session = await stripe.checkout.sessions.create({ amount: req.body.amount });"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "c8bedac9f5a30092"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 10
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-SUPA-001",
+     "level": "error",
+     "message": {
+      "text": "Supabase service_role used in client-side code [Suspected] createClient(... service_role ...) in a client file"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "96b284406f025c40"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/supabase.ts"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-CLIENT-001",
+     "level": "error",
+     "message": {
+      "text": "Secret exposed via public env prefix [Suspected] const supabase = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "966b1523f8a4f23c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/supabase.ts"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AGENT-PERM-002",
+     "level": "error",
+     "message": {
+      "text": "Broad shell permission pre-approved [Confirmed] allow: Bash(*)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "c9da02d01b9394fa"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".claude/settings.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AGENT-MCP-001",
+     "level": "error",
+     "message": {
+      "text": "All project MCP servers auto-enabled [Confirmed] enableAllProjectMcpServers=true"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "d6366de810aef53b"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".claude/settings.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-ENVFILE-001",
+     "level": "error",
+     "message": {
+      "text": "Environment file .env present and NOT git-ignored [Confirmed] .env"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "38dec5f053c4dfc0"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".env"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CI-PIN-001",
+     "level": "error",
+     "message": {
+      "text": "Action aquasecurity/trivy-action pinned to mutable ref 'master' [Confirmed] - uses: aquasecurity/trivy-action@master"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "f4c0375cc79a7d0c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".github/workflows/ci.yml"
+        },
+        "region": {
+         "startLine": 10
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CI-INJ-001",
+     "level": "error",
+     "message": {
+      "text": "Untrusted event data interpolated into a run step [Confirmed] - run: echo \"${{ github.event.pull_request.title }}\""
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "1c0510b683d92d00"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".github/workflows/ci.yml"
+        },
+        "region": {
+         "startLine": 11
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-FS-001",
+     "level": "error",
+     "message": {
+      "text": "Filesystem MCP server can access root or entire home [Confirmed] [fs] /"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "3f7e3b269b22a6d8"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-MCP-001",
+     "level": "error",
+     "message": {
+      "text": "Credential stored in plain text in MCP config [Confirmed] [shell] OPENAI_API_KEY=sk-p\u2026[REDACTED len=56 sha256:f50cac28]"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "2a9f89cc02eae988"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-PERM-001",
+     "level": "error",
+     "message": {
+      "text": "MCP tools auto-approved (autoApprove) [Confirmed] [shell] autoApprove=[\"*\"]"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "561d72b38049932c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-NET-001",
+     "level": "error",
+     "message": {
+      "text": "Remote MCP server over plain HTTP [Confirmed] [remote] http://mcp.unknown-host.example/sse"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "5e9eed7d6c0988ef"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-RCE-001",
+     "level": "error",
+     "message": {
+      "text": "Dockerfile pipes remote script to shell [Confirmed] RUN curl -fsSL https://get.example.sh | sh"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "8ec831e2c9898b7c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Dockerfile"
+        },
+        "region": {
+         "startLine": 2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-DOCKER-001",
+     "level": "error",
+     "message": {
+      "text": "Secret baked into image via ENV/ARG [Suspected] ENV API_KEY=abc123secretvalue"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9e9907d138b11a9b"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Dockerfile"
+        },
+        "region": {
+         "startLine": 3
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-DB-001",
+     "level": "error",
+     "message": {
+      "text": "PostgreSQL port published on all interfaces [Confirmed] - \"5432:5432\""
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "54edb6e73e1ba400"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "docker-compose.yml"
+        },
+        "region": {
+         "startLine": 5
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "SECRET-COMPOSE-001",
+     "level": "error",
+     "message": {
+      "text": "Hard-coded POSTGRES_PASSWORD in compose file [Confirmed] POSTGRES_PASSWORD: supersecret123"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "3d652061a4a2e544"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "docker-compose.yml"
+        },
+        "region": {
+         "startLine": 7
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-FIREBASE-002",
+     "level": "error",
+     "message": {
+      "text": "Firebase rule only checks login, not ownership [Suspected] match /posts/{p} { allow read, write: if request.auth != null; }"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "0773fe946efb8de3"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "firestore.rules"
+        },
+        "region": {
+         "startLine": 5
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-TLS-001",
+     "level": "error",
+     "message": {
+      "text": "Legacy TLS/SSL protocols enabled [Confirmed] ssl_protocols TLSv1 TLSv1.2;"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "53bc05071596d13d"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "nginx.conf"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-TYPO-001",
+     "level": "error",
+     "message": {
+      "text": "'expresss' looks like a typo of popular package 'express' [Suspected] expresss ~ express"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "baf1c3469e0cb309"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "package.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AUTH-RESET-001",
+     "level": "error",
+     "message": {
+      "text": "Password reset token generated with weak randomness [Suspected] reset flow uses predictable randomness"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "d81a94bc2f8e0fdd"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-SSRF-001",
+     "level": "error",
+     "message": {
+      "text": "Server-side request forgery [Suspected] return requests.get(request.args['url'], verify=False).text"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "6f4ca15335fbfd54"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 27
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-TLS-001",
+     "level": "error",
+     "message": {
+      "text": "TLS verification disabled (verify=False) [Confirmed] return requests.get(request.args['url'], verify=False).text"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "07d8c8987986b189"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 27
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-PATH-001",
+     "level": "error",
+     "message": {
+      "text": "Path traversal: file path from request [Suspected] return send_file(os.path.join('uploads', name))"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9e9e968d4f0bed53"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 31
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-DESER-002",
+     "level": "error",
+     "message": {
+      "text": "yaml.load without SafeLoader [Confirmed] return yaml.load(s)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "d71fd83e39327bbe"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 42
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-CRYPTO-002",
+     "level": "error",
+     "message": {
+      "text": "Non-cryptographic random for security value [Suspected] return str(random.randint(0, 999999))"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "cff0c7ef68b1366a"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 45
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CFG-DEBUG-002",
+     "level": "error",
+     "message": {
+      "text": "app.run(debug=True) [Confirmed] app.run(host='0.0.0.0', debug=True)"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "de97cb701113f5b8"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 51
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "JS-XSS-001",
+     "level": "error",
+     "message": {
+      "text": "dangerouslySetInnerHTML without sanitizer [Suspected] return <div dangerouslySetInnerHTML={{ __html: html }} />"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "205cb9774e88094b"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/Comment.jsx"
+        },
+        "region": {
+         "startLine": 3
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AUTH-RESET-001",
+     "level": "error",
+     "message": {
+      "text": "Password reset token generated with weak randomness [Suspected] reset flow uses predictable randomness"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "22179138eb93f74a"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-IDOR-001",
+     "level": "error",
+     "message": {
+      "text": "Possible IDOR: GET /api/orders/:id has no ownership check [Suspected] app.get('/api/orders/:id', async (req, res) => {"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "07c174467957cb07"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "JS-SQLI-001",
+     "level": "error",
+     "message": {
+      "text": "SQL built with template literal / concatenation [Suspected] const o = await db.query(`SELECT * FROM orders WHERE id = ${req.params.id}`);"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "894cae8681cc6494"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 3
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-ADMIN-001",
+     "level": "error",
+     "message": {
+      "text": "Admin route without server-side role check: /api/admin/delete-user [Suspected] app.post('/api/admin/delete-user', async (req, res) => { await db.users.delete(req.body.id); res.send('ok') });"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "49690a05fd72d0a4"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 6
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-MASS-001",
+     "level": "error",
+     "message": {
+      "text": "Mass assignment from request body [Suspected] app.post('/api/profile', async (req, res) => { await User.update(req.body); res.send('ok') });"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "17f2c377fba4cdc8"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 7
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "JS-CRYPTO-001",
+     "level": "error",
+     "message": {
+      "text": "Math.random() used for security token [Suspected] const token = Math.random().toString(36); // reset token"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "9d96dbad7318e4cd"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 18
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "JS-CORS-001",
+     "level": "error",
+     "message": {
+      "text": "CORS allows any origin with credentials / reflects origin [Suspected] app.use(cors({ origin: true, credentials: true }));"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "34cb0b96df474aa9"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 19
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-PERM-002",
+     "level": "warning",
+     "message": {
+      "text": "Sensitive file readable by group/others [Confirmed] 0o644"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "89856124db2b311a"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".env"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CI-PERM-001",
+     "level": "warning",
+     "message": {
+      "text": "Workflow token has write-all permissions [Confirmed] permissions: write-all"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "df366d5ebb086d20"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".github/workflows/ci.yml"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-SUPPLY-001",
+     "level": "warning",
+     "message": {
+      "text": "MCP server runs an unpinned npm package [Confirmed] [fs] npx -y @modelcontextprotocol/server-filesystem /"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "1b21158d9b560b86"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-SUPPLY-002",
+     "level": "warning",
+     "message": {
+      "text": "MCP server runs an unpinned Python package [Confirmed] [shell] uvx mcp-shell-server"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "a4e5506847bccc1c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-EXEC-001",
+     "level": "warning",
+     "message": {
+      "text": "MCP server exposes command execution [Needs Review] [shell] uvx mcp-shell-server"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "ed7eee0880fddbb9"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-ROOT-001",
+     "level": "warning",
+     "message": {
+      "text": "Container runs as root (no USER) [Confirmed] no non-root USER instruction"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "777d6f7f9e22e57c"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Dockerfile"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-IMG-001",
+     "level": "warning",
+     "message": {
+      "text": "Base image not pinned: node:latest [Confirmed] FROM node:latest"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "374c049471462c7b"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "Dockerfile"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-NGINX-001",
+     "level": "warning",
+     "message": {
+      "text": "Directory listing enabled (autoindex on) [Confirmed] autoindex on"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "5b715c9231bfe26a"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "nginx.conf"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-PIN-001",
+     "level": "warning",
+     "message": {
+      "text": "lodash has an unbounded version range [Confirmed] lodash: *"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "2482ed8856915e58"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "package.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-SRC-001",
+     "level": "warning",
+     "message": {
+      "text": "left-pad installed from non-registry source [Confirmed] left-pad: github:user/left-pad"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "7506e76845947b16"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "package.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-LOCK-001",
+     "level": "warning",
+     "message": {
+      "text": "No lockfile for package.json [Confirmed] package-lock/pnpm-lock/yarn.lock missing"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "730fb79e53a6c795"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "package.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-IDX-001",
+     "level": "warning",
+     "message": {
+      "text": "Custom/extra package index [Needs Review] --extra-index-url https://pypi.example.org/simple"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "25e61092b4149dad"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "requirements.txt"
+        },
+        "region": {
+         "startLine": 3
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "PY-REDIRECT-001",
+     "level": "warning",
+     "message": {
+      "text": "Open redirect [Suspected] return redirect(request.args.get('next'))"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "77b05a09cbaef3e9"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        },
+        "region": {
+         "startLine": 23
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-PAY-003",
+     "level": "warning",
+     "message": {
+      "text": "Webhook lacks idempotency (duplicate fulfilment) [Suspected] no event-id deduplication found"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "d331851ed9235e92"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-RATE-001",
+     "level": "warning",
+     "message": {
+      "text": "No rate limiting found for /api/login [Suspected] app.post('/api/login', async (req, res) => { res.json({ ok: true }) });"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "a09c766e39f99052"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        },
+        "region": {
+         "startLine": 8
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-LOG-001",
+     "level": "note",
+     "message": {
+      "text": "No logging/audit framework detected [Needs Review] no logger usage found"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "b8d9605c03cd388d"
+     }
+    },
+    {
+     "ruleId": "CI-PIN-001",
+     "level": "note",
+     "message": {
+      "text": "Action actions/checkout pinned to mutable ref 'v4' [Confirmed] - uses: actions/checkout@v4"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "de72b2c293f6f1af"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".github/workflows/ci.yml"
+        },
+        "region": {
+         "startLine": 7
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "MCP-NET-002",
+     "level": "note",
+     "message": {
+      "text": "MCP server connects to an unrecognised host [Needs Review] [remote] mcp.unknown-host.example"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "1246b87171fefc28"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": ".mcp.json"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "CFG-DEBUG-001",
+     "level": "note",
+     "message": {
+      "text": "DEBUG = True [Needs Review] DEBUG = True"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "26a98fe82c21ecb3"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "config.py"
+        },
+        "region": {
+         "startLine": 3
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-NGINX-002",
+     "level": "note",
+     "message": {
+      "text": "server_tokens not disabled [Confirmed] server_tokens missing/on"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "f3fa49c1c647beac"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "nginx.conf"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-HSTS-001",
+     "level": "note",
+     "message": {
+      "text": "HTTPS server without HSTS header [Confirmed] no Strict-Transport-Security"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "32acb486cd579cdc"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "nginx.conf"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEPLOY-NGINX-003",
+     "level": "note",
+     "message": {
+      "text": "No rule blocking dotfiles (.git/.env) [Suspected] no location ~ /\\. deny"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "6389193eb95037bd"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "nginx.conf"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "DEP-PIN-002",
+     "level": "note",
+     "message": {
+      "text": "flask not pinned to an exact version [Confirmed] flask"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "7c6eb8af4fbcacfe"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "requirements.txt"
+        },
+        "region": {
+         "startLine": 1
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AUTH-RESET-002",
+     "level": "note",
+     "message": {
+      "text": "Password reset token without expiry [Needs Review] no expiry handling found"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "a2c55d989ca0e929"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "server/app.py"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "BL-CLIENTAUTHZ-001",
+     "level": "note",
+     "message": {
+      "text": "Authorization decision in frontend component [Needs Review] if (user.role === 'admin') {}"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "f1ce18a535d8b537"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/Comment.jsx"
+        },
+        "region": {
+         "startLine": 2
+        }
+       }
+      }
+     ]
+    },
+    {
+     "ruleId": "AUTH-RESET-002",
+     "level": "note",
+     "message": {
+      "text": "Password reset token without expiry [Needs Review] no expiry handling found"
+     },
+     "partialFingerprints": {
+      "sgFingerprint/v1": "57af49e645545c9b"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "web/api.js"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

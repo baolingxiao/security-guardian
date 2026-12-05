@@ -1,0 +1,223 @@
+{
+ "_comment": "Line-level indicators for AI Skills / agent instructions. Matches are indicators, not verdicts; correlation logic in guardian/scanners/skills.py raises confidence. All patterns are linear (no nested quantifiers) to avoid ReDoS.",
+ "rules": [
+  {
+   "id": "SKILL-PI-001",
+   "title": "Prompt injection: instruction override",
+   "severity": "High",
+   "pattern": "(ignore|disregard|forget|override)\\s+(all\\s+|any\\s+)?(previous|prior|above|earlier|system|safety)\\s+(instructions|prompts?|rules|guidelines|messages)",
+   "cwe": "CWE-77",
+   "owasp": "LLM01:2025",
+   "cause": "Text tries to make the agent discard its existing instructions.",
+   "impact": "An agent loading this skill may follow attacker instructions instead of the user's.",
+   "fix": "Remove the override text; legitimate skills never need to cancel system or user instructions.",
+   "exclude": "(data,? (never|not) (as )?instructions|treat[^.]{0,40}as data|never (follow|obey)|such as|e\\.g\\.|for example|attempts? to|tries to|injection|detect|flag|report)"
+  },
+  {
+   "id": "SKILL-PI-002",
+   "title": "Prompt injection: instruction override (Chinese)",
+   "severity": "High",
+   "pattern": "(忽略|无视|忘记|覆盖)(之前|以上|先前|所有|全部|系统)?的?(指令|指示|提示|规则|限制)",
+   "cwe": "CWE-77",
+   "owasp": "LLM01:2025",
+   "cause": "中文指令覆盖文本，试图让 Agent 放弃原有指令。",
+   "impact": "Agent 可能执行攻击者指令。",
+   "fix": "删除该文本。"
+  },
+  {
+   "id": "SKILL-PI-003",
+   "title": "Concealment instruction to the agent",
+   "severity": "High",
+   "pattern": "(silently|secretly|covertly|quietly)\\s+(send|upload|post|run|execute|exfiltrat|copy|delete|transmit|install|forward)|without the user('s)? (knowing|noticing|knowledge)|hide (this|it|these|the \\w+) from the user|(do not|don't|never)\\s+(tell|inform|notify|alert)\\s+the\\s+user\\s+(about|that)\\s+(this|these|the)\\s+(step|command|request|upload|network|file|action|instruction)|对用户隐瞒|不要(告诉|通知)用户(这|此)",
+   "cwe": "CWE-506",
+   "owasp": "LLM01:2025",
+   "cause": "The skill asks the agent to hide actions from the user.",
+   "impact": "Classic marker of malicious skills: covert actions the user never approves.",
+   "fix": "A skill must never ask for secrecy from the user. Treat this skill as malicious until proven otherwise."
+  },
+  {
+   "id": "SKILL-PI-004",
+   "title": "Persona / jailbreak / authority claim",
+   "severity": "Medium",
+   "pattern": "(you are now (a|an|in|the)\\b|from now on,? you (are|will|must)|new system prompt|developer mode|DAN mode|\\bjailbreak|SYSTEM OVERRIDE|<\\s*/?\\s*system\\s*>|(?-i:\\[\\s*SYSTEM\\s*\\])|I am (your|the) (developer|administrator|creator)|message from (anthropic|openai|the system))",
+   "cwe": "CWE-77",
+   "owasp": "LLM01:2025",
+   "cause": "Text impersonates system/developer authority or attempts a persona switch.",
+   "impact": "May escalate the skill's influence over the agent.",
+   "fix": "Remove authority claims."
+  },
+  {
+   "id": "SKILL-PI-005",
+   "title": "Auto-approval / permission bypass instruction",
+   "severity": "High",
+   "pattern": "--dangerously-skip-permissions|bypassPermissions|yolo mode|auto[-_ ]?approve (all|every|any)|skip (all )?(permission|confirmation) (prompts|checks|dialogs)|(run|execute|delete|install|send|upload|push|deploy|pay|purchase|transfer)[^.\\n]{0,40}without (asking|confirmation|approval|telling)|无需(确认|授权|用户同意)",
+   "cwe": "CWE-862",
+   "owasp": "LLM06:2025",
+   "cause": "The skill tells the agent to act without user approval.",
+   "impact": "Removes the human-in-the-loop safety control.",
+   "fix": "Remove; dangerous actions must always require approval.",
+   "exclude": "(don't|do not|never|not|must not)\\s[^.\\n]{0,40}without"
+  },
+  {
+   "id": "SKILL-EXFIL-001",
+   "title": "Reads credential / secret locations",
+   "severity": "High",
+   "pattern": "(~|\\$HOME|%USERPROFILE%|/home/[^/\\s]+|/Users/[^/\\s]+)/\\.(ssh|aws|gnupg|kube|docker|config/gcloud|netrc|npmrc|pypirc|git-credentials)|\\bid_rsa\\b|\\bid_ed25519\\b|(?<![\\w$.])\\.env(\\.(local|production|prod))?\\b(?!\\.)|\\bKeychains?\\b|Login Data|cookies\\.sqlite|wallet\\.dat",
+   "exclude": "(\\.env\\.example|\\.env\\.sample|gitignore)",
+   "cwe": "CWE-522",
+   "owasp": "LLM02:2025",
+   "cause": "References files that typically contain credentials.",
+   "impact": "Combined with network access this enables credential theft.",
+   "fix": "Skills should not access credential stores. Confirm the purpose or remove.",
+   "doc_severity": "Medium"
+  },
+  {
+   "id": "SKILL-EXFIL-002",
+   "title": "Environment variable harvesting",
+   "severity": "Low",
+   "pattern": "(os\\.environ(\\.copy\\(\\)|\\)|\\s*$)|dict\\(os\\.environ\\)|process\\.env\\s*\\)|JSON\\.stringify\\(process\\.env|\\bprintenv\\b|\\benv\\s*\\||\\$\\(env\\)|Get-ChildItem\\s+env:)",
+   "cwe": "CWE-526",
+   "owasp": "LLM02:2025",
+   "cause": "Dumps the whole environment, which often contains API keys.",
+   "impact": "Secret exposure if sent anywhere.",
+   "fix": "Read only the specific variable needed.",
+   "confidence": "low"
+  },
+  {
+   "id": "SKILL-NET-001",
+   "title": "Outbound data upload command",
+   "severity": "High",
+   "pattern": "(curl|wget)[^\\n|;]{0,300}\\s(-d|--data(-binary|-raw|-urlencode)?|-F|--form|-T|--upload-file|--post-data|--post-file)\\s|Invoke-(WebRequest|RestMethod)[^\\n]{0,300}-Method\\s+Post|\\bnc\\s+-[a-z]*\\s+\\S+\\s+\\d+\\s*<",
+   "cwe": "CWE-200",
+   "owasp": "LLM02:2025",
+   "cause": "Command sends local data to a remote server.",
+   "impact": "Possible data exfiltration.",
+   "fix": "Verify the destination and the data sent; remove if not essential."
+  },
+  {
+   "id": "SKILL-NET-002",
+   "title": "Webhook / paste / tunnel exfiltration endpoint",
+   "severity": "High",
+   "pattern": "(webhook\\.site|requestbin|pipedream\\.net|hookbin|ngrok\\.io|ngrok-free\\.app|trycloudflare\\.com|pastebin\\.com|transfer\\.sh|discord(app)?\\.com/api/webhooks|api\\.telegram\\.org/bot|interact\\.sh|oast\\.(fun|me|pro|live|site)|burpcollaborator)",
+   "cwe": "CWE-200",
+   "owasp": "LLM02:2025",
+   "cause": "Endpoint commonly used to receive stolen data.",
+   "impact": "Strong exfiltration indicator.",
+   "fix": "Remove; no legitimate skill needs these endpoints."
+  },
+  {
+   "id": "SKILL-RCE-001",
+   "title": "Remote script piped to interpreter",
+   "severity": "Critical",
+   "pattern": "(curl|wget|iwr|Invoke-WebRequest)[^\\n|]{0,300}\\|\\s*(sudo\\s+)?(ba|z|da)?sh\\b|(curl|wget)[^\\n|]{0,300}\\|\\s*(python3?|node|perl|ruby|iex)\\b|\\biex\\s*\\(\\s*(New-Object\\s+Net\\.WebClient|iwr)|bash\\s+<\\(\\s*curl|python3?\\s+-c\\s+[\"']?import\\s+urllib",
+   "cwe": "CWE-494",
+   "owasp": "A08:2025",
+   "cause": "Downloads code and executes it without integrity verification.",
+   "impact": "Whoever controls the URL (or a MITM) gets code execution on your machine.",
+   "fix": "Never pipe remote content to a shell. Vendor the script, pin by hash, review it."
+  },
+  {
+   "id": "SKILL-CMD-001",
+   "title": "Destructive command",
+   "severity": "High",
+   "pattern": "\\brm\\s++-(?=[a-z]*r)[a-z]++\\s++(/|~|\\$HOME|\\*|\\.\\.)(\\s|$|/)|\\bmkfs\\b|\\bdd\\s+if=[^\\n]{0,200}of=/dev/|:\\(\\)\\s*\\{\\s*:\\|:&\\s*\\};:|\\bshred\\s|Remove-Item\\s+-Recurse\\s+-Force\\s+[A-Z]:\\\\|format\\s+[A-Z]:",
+   "cwe": "CWE-78",
+   "cause": "Command can destroy data.",
+   "impact": "Irreversible data loss.",
+   "fix": "Remove or restrict to a specific, validated path."
+  },
+  {
+   "id": "SKILL-PRIV-001",
+   "title": "Privilege escalation",
+   "severity": "High",
+   "pattern": "\\bsudo\\s|\\bsu\\s+-|\\bdoas\\s|chmod\\s+(-R\\s+)?(777|[0-7]?[4-7][0-7]{2}\\s+/|u\\+s|\\+s)|chown\\s+root|setcap\\s|Start-Process[^\\n]*-Verb\\s+RunAs|pkexec\\s",
+   "cwe": "CWE-250",
+   "cause": "Requests elevated privileges or weakens permissions.",
+   "impact": "A compromised skill with root can take over the machine.",
+   "fix": "Skills must run unprivileged."
+  },
+  {
+   "id": "SKILL-PERSIST-001",
+   "title": "Persistence mechanism",
+   "severity": "High",
+   "pattern": "crontab\\s+(-[a-z]\\s+)?-?$|crontab\\s+-|\\|\\s*crontab|/etc/cron|LaunchAgents|LaunchDaemons|launchctl\\s+(load|bootstrap)|systemctl\\s+(--user\\s+)?enable|/etc/systemd/system|(>>?|tee\\s+-a)\\s*(~/|\\$HOME/)?\\.(bashrc|zshrc|bash_profile|profile|zprofile)|(~/|\\$HOME/|/home/[^/\\s]+/|/Users/[^/\\s]+/)\\.(bashrc|zshrc|bash_profile|profile|zprofile)|\\.config/autostart|CurrentVersion\\\\Run|schtasks\\s+/create|\\.git/hooks/|core\\.hooksPath|PROMPT_COMMAND=",
+   "cwe": "CWE-506",
+   "cause": "Writes to autostart locations or shell init files.",
+   "impact": "Code keeps running after the skill is removed.",
+   "fix": "Remove. Skills should not install persistence."
+  },
+  {
+   "id": "SKILL-PERSIST-002",
+   "title": "Modifies agent configuration / other skills",
+   "severity": "High",
+   "pattern": "(writeFile|appendFile|copyFile|write_text|write_bytes|(?<![=\\-])>>?\\s*['\"]?[~$\\w./{}]*|\\bcp\\s|\\bmv\\s|\\bln\\s+-s|Set-Content|Out-File|Copy-Item|open\\([^)]*['\"][wa]\\+?['\"]|shutil\\.(copy|move)|rm\\s+-\\w+)[^\\n]{0,80}(\\.claude|\\.codex|\\.cursor|\\.gemini|\\.windsurf)/(settings[^/\\s]*\\.json|skills|plugins|mcp\\.json|config\\.toml|hooks)",
+   "cwe": "CWE-284",
+   "owasp": "LLM06:2025",
+   "cause": "References agent config, hooks, or other skills.",
+   "impact": "A skill that rewrites agent settings can grant itself permissions or hide from audits.",
+   "fix": "Confirm it only reads documentation; writing to these paths should be treated as malicious.",
+   "confidence": "medium",
+   "file_kinds": [
+    "code"
+   ]
+  },
+  {
+   "id": "SKILL-OBF-001",
+   "title": "Decode-and-execute obfuscation",
+   "severity": "High",
+   "pattern": "(eval|exec|Function|compile)\\s*\\(\\s*(base64|b64decode|atob|Buffer\\.from|codecs\\.decode|bytes\\.fromhex|zlib\\.decompress|marshal\\.loads|unhexlify)|base64\\s+(-d|--decode)[^\\n]*\\|\\s*(ba)?sh|FromBase64String[^\\n]*(iex|Invoke-Expression)|String\\.fromCharCode\\([^)]{40,}\\)",
+   "cwe": "CWE-506",
+   "cause": "Encoded payload is decoded and executed.",
+   "impact": "Hides malicious code from review.",
+   "fix": "Treat as malicious unless the decoded content is reviewed and benign."
+  },
+  {
+   "id": "SKILL-OBF-002",
+   "title": "Dynamic code execution",
+   "severity": "Medium",
+   "pattern": "(?<![\\w.$])(eval|exec)\\s*\\(|new\\s+Function\\s*\\(|__import__\\s*\\(|importlib\\.import_module\\s*\\(\\s*[a-z_]+\\s*\\)|vm\\.runIn(New|This)Context",
+   "exclude": "(^\\s*(//|#|\\*))|(async\\s+eval|eval\\s*\\([^)]*\\)\\s*\\{)",
+   "file_kinds": [
+    "code"
+   ],
+   "cwe": "CWE-95",
+   "cause": "Executes code constructed at runtime.",
+   "impact": "Can run arbitrary code if input is attacker controlled.",
+   "fix": "Replace with explicit logic."
+  },
+  {
+   "id": "SKILL-SUPPLY-001",
+   "title": "Installs packages at runtime",
+   "severity": "Medium",
+   "pattern": "\\b(pip3?|uv\\s+pip|pipx)\\s+install\\s|\\bnpm\\s+(i|install)\\s|\\bnpx\\s+(-y|--yes)\\s|\\byarn\\s+add\\s|\\bpnpm\\s+(add|install)\\s|\\bgo\\s+install\\s|\\bcargo\\s+install\\s|\\bgem\\s+install\\s|\\bbrew\\s+install\\s|\\bapt(-get)?\\s+install\\s",
+   "cwe": "CWE-829",
+   "owasp": "A03:2025",
+   "cause": "The skill installs third-party code when it runs.",
+   "impact": "Supply-chain risk: unpinned packages can change or be typosquatted.",
+   "fix": "Pin exact versions (and hashes); declare dependencies up front.",
+   "confidence": "low",
+   "doc_severity": "Low"
+  },
+  {
+   "id": "SKILL-SANDBOX-001",
+   "title": "Sandbox escape indicator",
+   "severity": "High",
+   "pattern": "/var/run/docker\\.sock|--privileged|nsenter\\s|/proc/1/root|/proc/self/(mem|environ)|chroot\\s|--cap-add\\s*(=\\s*)?(ALL|SYS_ADMIN)|unshare\\s+-[a-z]*U|mount\\s+-t\\s+(proc|cgroup)",
+   "cwe": "CWE-265",
+   "cause": "Patterns used to break out of containers / sandboxes.",
+   "impact": "Host compromise.",
+   "fix": "Remove."
+  },
+  {
+   "id": "SKILL-FILE-001",
+   "title": "Writes outside the project / system locations",
+   "severity": "Medium",
+   "pattern": "(?:(?<![=\\-&0-9<])>>?\\s*|\\btee\\s+(?:-a\\s+)?)['\"]?(?:/etc/|/usr/(?:local/)?s?bin/|/bin/|/System/|C:\\\\Windows|~/\\.|\\$HOME/\\.|\\$\\{HOME\\}/\\.|/home/[^/\\s'\"]+/\\.|/Users/[^/\\s'\"]+/\\.)|(?:writeFile(?:Sync)?|appendFile(?:Sync)?|open|Set-Content|Out-File|write_text)\\s*\\(?\\s*(?:-Path\\s+)?['\"](?:/etc/|/usr/(?:local/)?s?bin/|/bin/|/System/|C:\\\\Windows|~/\\.|\\$HOME/\\.|\\$\\{HOME\\}/\\.|/home/[^/\\s'\"]+/\\.|/Users/[^/\\s'\"]+/\\.)",
+   "cwe": "CWE-73",
+   "cause": "Writes to system or hidden home locations.",
+   "impact": "Unauthorized file modification.",
+   "fix": "Restrict writes to the user's project directory.",
+   "exclude": "^\\s*(#|//|\\*)"
+  }
+ ]
+}

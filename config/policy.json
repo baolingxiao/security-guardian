@@ -1,0 +1,103 @@
+{
+  "_comment": "Security Guardian policy. JSON (not YAML) so the core needs no third-party parser. Unknown keys are rejected (fail closed).",
+  "version": 1,
+  "mode": {
+    "read_only": true,
+    "static_network": "deny"
+  },
+  "limits": {
+    "max_file_bytes": 2000000,
+    "max_files": 20000,
+    "max_depth": 12,
+    "max_total_bytes": 300000000,
+    "scan_timeout_seconds": 900
+  },
+  "sandbox": {
+    "require_network_isolation": true,
+    "allow_unisolated_tools": false,
+    "cpu_seconds": 600,
+    "memory_mb": 2048,
+    "output_file_mb": 200
+  },
+  "website": {
+    "authorized_targets": [
+      "localhost",
+      "127.0.0.1",
+      "::1"
+    ],
+    "max_requests": 40,
+    "requests_per_second": 2,
+    "max_runtime_seconds": 120,
+    "max_response_bytes": 2000000,
+    "default_level": "passive",
+    "user_agent": "security-guardian/0.1 (+authorized-audit)"
+  },
+  "gate": {
+    "block_on_severity_confirmed": [
+      "Critical",
+      "High"
+    ],
+    "block_on_severity_suspected": [
+      "Critical"
+    ],
+    "block_rule_prefixes": [
+      "SECRET-",
+      "AUTH-",
+      "BL-IDOR",
+      "BL-PAY",
+      "BL-RLS",
+      "BL-FIREBASE"
+    ],
+    "warn_on_severity": [
+      "High",
+      "Medium"
+    ],
+    "required_checks": {
+      "pre-release": [
+        "secrets",
+        "source_code",
+        "dependencies",
+        "business_logic",
+        "deployment"
+      ],
+      "full-audit": [
+        "secrets",
+        "source_code",
+        "dependencies",
+        "business_logic",
+        "deployment"
+      ],
+      "scan-code": [
+        "source_code",
+        "business_logic"
+      ],
+      "scan-secrets": [
+        "secrets"
+      ],
+      "scan-dependencies": [
+        "dependencies"
+      ],
+      "scan-deployment": [
+        "deployment"
+      ],
+      "scan-mcp": [
+        "mcp"
+      ],
+      "scan-skills": [
+        "skills"
+      ],
+      "scan-website": [
+        "website"
+      ],
+      "self-audit": [
+        "self_audit",
+        "skills",
+        "secrets",
+        "source_code"
+      ]
+    }
+  },
+  "skill_discovery": {
+    "extra_dirs": []
+  }
+}
