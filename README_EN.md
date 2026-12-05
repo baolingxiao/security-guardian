@@ -73,7 +73,16 @@ python3 $SG verify . --of full-audit               # re-scan and compare: Verifi
 python3 $SG self-audit
 ```
 
-Exit codes: `0` PASS or WARNING · `2` BLOCKED · `3` INCOMPLETE · `4` usage/scope/policy error.
+Exit codes follow the plain-language verdict: `0` 🟢 pass / 🟡 attention · `2` 🔴 danger · `3` ⚪ checks incomplete · `4` usage/scope/policy error. `--strict` uses the strict raw gate instead (BLOCKED=2, INCOMPLETE=3).
+
+**Verdict first.** Every report opens with one line answering "can the website be released / can this Skill keep being used?":
+🔴 **危险 (danger)**: pause the release or disable the Skill. Only for credible evidence of a serious risk: severity Critical AND confirmed (e.g. a real private key, `allow read, write: if true`) or a high-confidence evidence chain (user input traced into SQL, a Skill that reads credentials and can send them out). A keyword hit alone is never red.
+🟡 **注意 (attention)**: a minor confirmed risk or a serious lead to verify; confirmed and to-verify are listed separately with the minimal fix or the verification step.
+🟢 **通过 (pass)**: required checks finished, nothing in scope needs handling; style notes and verified false positives do not matter.
+⚪ **检查未完成 (incomplete)**: required checks did not finish. Never green; the report says how to complete them.
+Then at most three actions (merged by root cause); all detailed findings, the strict gate and the full plan are folded below for traceability. Skill audits get a per-Skill verdict.
+
+![Verdict examples](docs/images/verdict-red.png)
 
 Report formats: **colour-coded visual HTML** (default; every issue shows severity colour, why it is dangerous, possible risk, required action, how to verify — escaped and CSP-locked), an **SVG summary card** (`--format svg`), Markdown, JSON, SARIF 2.1.0.
 
@@ -99,7 +108,7 @@ Guardian never installs these. If present on `PATH` they run inside the sandbox:
 
 ## CI/CD
 
-`examples/github-actions-security-guardian.yml` runs `pre-release` and uploads SARIF. Pin every action to a commit SHA. The job fails on `BLOCKED` (exit 2) and `INCOMPLETE` (exit 3). For local CI / git hooks:
+`examples/github-actions-security-guardian.yml` runs `pre-release` and uploads SARIF. Pin every action to a commit SHA. The job fails on 🔴 danger (exit 2) and ⚪ incomplete checks (exit 3); add `--strict` to fail on the strict gate (BLOCKED / INCOMPLETE) instead. For local CI / git hooks:
 
 ```bash
 python3 path/to/sg.py pre-release . --no-git-history --format sarif --out .sg && echo ok

@@ -1,13 +1,44 @@
 # Security Guardian 安全审计报告 / Security Report
 
+## 🔴 危险｜暂停发布网站
+
+有可信证据表明存在严重风险：Agent 关闭了所有确认提示（.claude/settings.json）。
+
+_本次检查了：密钥泄露、源代码、业务逻辑与权限、依赖与供应链、部署配置、MCP / Agent 配置（共 16 个文件）_
+
+> ⚪ **检查未完成**：已知漏洞（CVE）检查没有完成：本机未安装 osv-scanner 或其离线漏洞库已过期。结论可能不完整。
+
+**如何完成检查：**
+- 安装 osv-scanner（例如 brew install osv-scanner），联网运行一次 osv-scanner --offline --download-offline-databases . 下载离线漏洞库，然后重新扫描
+
+### 最重要的行动（共 60 个根因，这里列出前 3 个）
+
+1. 🔴 **Agent 关闭了所有确认提示**（立即处理）
+   - 位置：`.claude/settings.json`
+   - 证据：`defaultMode=bypassPermissions`
+   - 影响：AI Agent 可能在你不知情的情况下执行命令或读写文件。
+   - 立即处理：关闭 bypassPermissions / 自动批准，恢复逐项确认；Shell 权限只允许具体命令
+2. 🔴 **GitHub 令牌泄露、OpenAI 密钥泄露、AWS 密钥泄露 等（共 5 处）**（立即处理）
+   - 位置：`.env:1、.mcp.json:1、config.py:1 等 5 处`
+   - 证据：`[file] ghp_…[REDACTED len=40 sha256:337aee45]`
+   - 影响：拿到这个凭据的人可以直接冒用你的账号或服务，可能产生费用或数据泄露。
+   - 立即处理：立即到对应服务商后台吊销并重新生成该凭据，新凭据放入环境变量；如曾提交到 Git，再清理历史
+3. 🔴 **CI 在高权限下运行了外部 PR 代码**（立即处理）
+   - 位置：`.github/workflows/ci.yml`
+   - 证据：`pull_request_target + checkout of PR head`
+   - 影响：被篡改或抢注的依赖、CI 组件可能在你的机器或流水线上运行恶意代码。
+   - 立即处理：改用 pull_request 触发，或在 pull_request_target 中不要检出和运行 PR 代码
+
+<details><summary>详细扫描结果（原始结果，供追溯）</summary>
+
 - **审计目标 Target:** `my-vibe-app`
-- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T01:51:52Z → 2026-12-05T01:51:52Z
+- **模式 Mode:** pre-release  ·  **时间 Time:** 2026-12-05T02:35:07Z → 2026-12-05T02:35:07Z
 - **工具 Tool:** security-guardian 0.1.0
 - **检测引擎 Engines:** built-in rules only (no optional engines installed)
 
-## 1. 管理摘要 / Executive summary
+## 1. 原始门禁（严格规则）/ Strict gate
 
-**上线安全门禁 Release gate: BLOCKED** — 阻止上线：存在不满足上线条件的漏洞
+**Strict gate: BLOCKED** — 阻止上线：存在不满足上线条件的漏洞
 
 辅助评分 Advisory score: **0/100** (公式见附录 / formula in appendix)
 
@@ -853,3 +884,6 @@
 score = max(0, 100 - Σ weight(severity) × factor(status)) over open findings; weights Critical 25 / High 10 / Medium 4 / Low 1 / Info 0; factors Confirmed 1.0 / Suspected 0.6 / Needs Review 0.3; capped at 60 when any required check is incomplete. The score is an aid for prioritisation only, not a measure of security.
 
 _A security gate cannot replace a professional production security assessment. No findings does not mean no vulnerabilities._
+
+
+</details>

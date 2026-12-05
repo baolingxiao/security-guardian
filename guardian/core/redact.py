@@ -35,9 +35,9 @@ SECRET_PATTERNS: list[tuple[str, str, re.Pattern[str]]] = [
     ("azure-storage-key", "Azure Storage Account Key", re.compile(r"AccountKey=([A-Za-z0-9+/=]{60,})")),
     ("supabase-secret", "Supabase secret key", re.compile(r"\bsb_secret_[A-Za-z0-9_\-]{20,}\b")),
     ("generic-assignment", "Hard-coded secret assignment",
-     re.compile(r"(?i)\b([A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|PRIVATE_?KEY|SERVICE_ROLE(?:_KEY)?)[A-Z0-9_]*)['\"]?\s*[:=]\s*['\"]([^\s'\"]{8,})['\"]")),
+     re.compile(r"(?i)\b([A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|PRIVATE_?KEY|SERVICE_ROLE(?:_KEY)?)[A-Z0-9_]*)['\"]?\s*[:=]\s*['\"]([A-Za-z0-9_\-+/=.:@!$%^&*~#]{8,})['\"]")),
     ("env-assignment", "Secret in KEY=VALUE config",
-     re.compile(r"^\s*(?:export\s+)?([A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|PRIVATE_?KEY|SERVICE_ROLE(?:_KEY)?)[A-Z0-9_]*)=([^\s'\"#]{8,})\s*$")),
+     re.compile(r"^\s*(?:export\s+)?([A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|PRIVATE_?KEY|SERVICE_ROLE(?:_KEY)?)[A-Z0-9_]*)=([A-Za-z0-9_\-+/=.:@!$%^&*~]{8,})\s*$")),
 ]
 
 _PLACEHOLDER = re.compile(r"(?i)^(?:x+|\*+|changeme|change_me|your[_-].*|example.*|placeholder|dummy|test|<.*>|\$\{.*\}|\{\{.*\}\}|process\.env.*|os\.environ.*|env\(.*|None|null|true|false|redacted.*)$")

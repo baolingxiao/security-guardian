@@ -107,3 +107,11 @@ def test_real_world_trial_false_positives(tmp_path, policy):
     ids = {f.rule_id for f in r.findings if f.severity in ("Critical", "High", "Medium")}
     assert "SECRET-JWT" not in rules(r) and "DEPLOY-PERM-002" not in ids and "BL-RLS-002" not in ids, ids
     assert any(f.rule_id == "BL-RLS-002" and f.status == "Needs Review" for f in r.findings)
+
+
+def test_chinese_text_is_not_a_secret(tmp_path, policy):
+    write(tmp_path, {"i18n.py": 'MSG = {"secret": "拿到这个凭据的人可以直接冒用你的账号", "password": "请输入至少八位密码字符"}\n',
+                     "real.py": 'API_KEY = "Zx9Kq2Lm8Np4Rt6Vw1Yb3"\n'})
+    r = scan("scan-secrets", tmp_path, policy, no_git_history=True)
+    files = {f.file for f in r.findings if f.rule_id.startswith("SECRET-GENERIC")}
+    assert "i18n.py" not in files and "real.py" in files

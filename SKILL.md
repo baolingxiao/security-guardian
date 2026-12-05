@@ -46,17 +46,22 @@ All modes: `python3 scripts/sg.py <mode> [target] [options]` from this skill's d
 | 这个风险我接受 / 这是误报 | `decide <project> --item F3 --accept --reason ... --expires YYYY-MM-DD` (or `--false-positive`) |
 | 对 Security Guardian 自身进行安全审计 | `self-audit` |
 
-Exit codes: 0 PASS/WARNING, 2 BLOCKED, 3 INCOMPLETE, 4 usage/scope/policy error.
+Exit codes follow the verdict: 0 🟢/🟡, 2 🔴, 3 ⚪ checks incomplete, 4 usage/scope/policy error. `--strict` makes the exit code follow the strict raw gate instead (0 PASS/WARNING, 2 BLOCKED, 3 INCOMPLETE).
 
-## Presenting results
+## Presenting results (plain Chinese, conclusion first)
 
-1. Lead with the gate status (PASS / WARNING / BLOCKED / INCOMPLETE) and one sentence on what it means. PASS means "required checks ran and nothing matched the gate rules" — not "secure".
-2. List the top issues in plain language (what, where `file:line`, why it matters, how to fix). Respect statuses:
-   - **Confirmed** – deterministic evidence. **Suspected** – strong heuristic, needs confirmation. **Needs Review** – a human must judge intent.
-   - Before calling a Suspected finding real, open the cited file around that line and check the context (e.g. is the IDOR route actually filtered by user id elsewhere?). Say what you checked. Mark clear false positives as such.
-3. Always list incomplete/skipped checks (e.g. "known-CVE matching not performed: osv-scanner not installed") and residual risk.
-4. Give the user the path of `security-report.html` (and open it for them if your environment can open files or show HTML) — it is the visual, colour-coded version of the results.
-5. Offer the next step (fix plan, or installing an optional engine) — do not do it unasked.
+Every report starts with a **verdict** that answers one question: can the website be released / can the checked Skill keep being used? Present it exactly in this order and do not pad it:
+
+1. **The verdict line and its one-sentence reason**, copied from the report (`verdict.headline`, `verdict.reason`):
+   - **🔴 危险｜暂停发布网站 / 停用 Skill：X**: credible evidence of a serious risk (severity Critical AND confirmed, or a high-confidence evidence chain such as user input traced into SQL, or a Skill that reads credentials and can send them out). Say first what to pause, then evidence, impact, and the immediate action.
+   - **🟡 注意**: a minor confirmed risk, or a serious lead that still needs verifying. Keep **已确认** and **待核实** apart; give the minimal fix or the verification step. A keyword hit alone is never red.
+   - **🟢 通过**: required checks finished and nothing in scope needs handling. Style/readability notes and verified false positives do not affect it. Mention the scope line ("本次检查了…").
+   - **⚪ 检查未完成**: required checks did not finish. Never call this a pass; give the "如何完成检查" steps. If red/yellow issues are already known, the colour stays and "检查未完成" is shown as a separate note.
+2. **At most 3 actions** (`verdict.actions`), already merged by root cause. For 🟡 待核实 items, verify the context yourself first (open the cited file and line) and say what you found; mark clear false positives with `decide --false-positive` after the user agrees.
+3. For Skill audits, the per-Skill list (`verdict.subjects`): 停用 / 核实后再用 / 可以继续使用.
+4. The path of `security-report.html` (open it for the user if your environment can). Detailed findings, the strict gate, coverage and the full remediation plan are folded there for traceability; do not paste them unless asked.
+
+Never invent extra recommendations to fill space. If the verdict is 🟢, say so in one or two sentences.
 
 ## Remediation plan and fix mode (the user decides)
 

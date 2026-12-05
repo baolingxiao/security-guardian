@@ -18,10 +18,10 @@ from ..core.findings import SEVERITY_RANK
 OPEN = ("Confirmed", "Suspected", "Needs Review")
 
 TIERS = OrderedDict([
-    ("P0", {"zh": "必须修（阻止上线）", "decision": "Act", "color": "#c81e1e", "when": "上线前必须完成；涉及泄露的先在今天止损",
-            "why": "已经可以被利用或已经泄露，不修就不该上线。"}),
-    ("P1", {"zh": "强烈建议上线前修", "decision": "Attend", "color": "#e8590c", "when": "建议上线前完成，最迟 7 天内",
-            "why": "高风险或涉及登录、权限、支付等核心安全边界。"}),
+    ("P0", {"zh": "必须修（🔴 危险项）", "decision": "Act", "color": "#c81e1e", "when": "立即处理；处理前暂停发布 / 停用相关 Skill",
+            "why": "有可信证据表明存在严重风险。"}),
+    ("P1", {"zh": "先核实或尽快修（严重线索）", "decision": "Attend", "color": "#e8590c", "when": "建议发布前完成，最迟 7 天内",
+            "why": "严重或高危，但证据还需要核实；或已确认的高危问题。"}),
     ("P2", {"zh": "计划修复（次要）", "decision": "Track*", "color": "#c28a00", "when": "纳入正常迭代，建议 30 天内",
             "why": "有前提条件或影响有限，但会积累成风险。"}),
     ("P3", {"zh": "可选加固 / 记录即可", "decision": "Track", "color": "#1c64f2", "when": "有空再做，或记录为已知风险",
@@ -80,7 +80,7 @@ PREFIX_CATEGORY = [
     ("BL-PAY", "payment"), ("AUTH-", "auth"), ("BL-RATE", "auth"), ("WEB-COOKIE", "auth"), ("CFG-COOKIE", "auth"), ("JS-COOKIE", "auth"),
     ("JS-CRYPTO", "auth"), ("PY-CRYPTO", "auth"), ("CFG-", "config"), ("WEB-", "config"), ("JS-CORS", "config"), ("JS-TLS", "config"),
     ("PY-TLS", "config"), ("PY-ERR", "config"), ("JS-ERR", "config"), ("DEPLOY-LOG", "logging"), ("DEPLOY-", "deploy"),
-    ("DEP-", "supply"), ("CI-", "supply"), ("BL-AI", "ai"), ("SEMGREP-", "other"), ("BANDIT-", "other"),
+    ("DEP-ROOT", "deploy"), ("DEP-IMG", "deploy"), ("DEP-RCE", "deploy"), ("DEP-ADD", "deploy"), ("DEP-", "supply"), ("CI-", "supply"), ("BL-AI", "ai"), ("SEMGREP-", "other"), ("BANDIT-", "other"),
 ]
 CRITICAL_BOUNDARY = ("authz", "db", "payment", "auth", "secret", "injection", "agent", "skill")
 
@@ -92,22 +92,18 @@ def category(rule_id: str) -> str:
     return "other"
 
 
-def tier(f: dict, blocking_rules: set[str]) -> str:
-    sev, st, cat = f["severity"], f["status"], category(f["rule_id"])
-    if f["rule_id"] in blocking_rules:
+def tier(f: dict, blocking_rules: set[str] | None = None) -> str:
+    """P0 = exactly the items that make the verdict 🔴 (credible evidence of a serious risk).
+    Serious leads without credible evidence are P1 (verify first); see verdict.classify."""
+    from .verdict import classify
+    c = classify(f)
+    sev = f["severity"]
+    if c == "red":
         return "P0"
-    if sev == "Critical" and st == "Confirmed":
-        return "P0"
-    if sev in ("Critical", "High") and st in ("Confirmed", "Suspected"):
-        return "P1" if not (cat in CRITICAL_BOUNDARY and st == "Confirmed") else "P0"
-    if sev == "Medium" and st == "Confirmed" and cat in CRITICAL_BOUNDARY:
+    if c in ("yellow_confirmed", "yellow_verify") and sev in ("Critical", "High"):
         return "P1"
-    if sev in ("Critical", "High"):  # Needs Review
+    if c in ("yellow_confirmed", "yellow_verify") and sev == "Medium":
         return "P2"
-    if sev == "Medium":
-        return "P2"
-    if sev == "Low" and st == "Confirmed":
-        return "P3"
     return "P3"
 
 
@@ -158,9 +154,9 @@ def build_plan(findings: list[dict], gate: dict | None = None) -> dict:
     by = {t: [i for i in items if i["tier"] == t] for t in TIERS}
     packages = [
         {"id": "A", "name": "最小可上线方案", "items": [i["id"] for i in by["P0"]],
-         "desc": "只修必须修的 P0。修完后门禁不再是“阻止上线”（可能仍为警告或检查不完整），其余风险留待以后。"},
+         "desc": "只处理 🔴 危险项（P0）。处理完后结论不再是“危险”，其余问题留待以后。"},
         {"id": "B", "name": "推荐方案（专业安全工程师的默认选择）", "items": [i["id"] for i in by["P0"] + by["P1"]],
-         "desc": "必须修 + 强烈建议修。覆盖登录、权限、支付等核心安全边界。"},
+         "desc": "危险项 + 严重线索的核实与修复（P0 + P1）。覆盖登录、权限、支付等核心安全边界。"},
         {"id": "C", "name": "全面加固", "items": [i["id"] for i in items],
          "desc": "全部处理，包括次要和可选项。"},
     ]

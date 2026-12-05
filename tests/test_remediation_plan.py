@@ -21,10 +21,16 @@ def test_plan_tiers_match_gate_and_group_secrets(vuln_app, policy):
     r = scan("pre-release", vuln_app, policy, no_git_history=True)
     r.gate = gate.evaluate(r, policy.data, "pre-release")
     p = planmod.build_plan([f.to_dict() for f in r.findings], r.gate)
+    from guardian.verification.verdict import classify
     p0_rules = {i["rule_id"] for i in p["items"] if i["tier"] == "P0"}
+    top_rules = {i["rule_id"] for i in p["items"] if i["tier"] in ("P0", "P1")}
+    red_rules = {f.rule_id for f in r.findings if classify(f.to_dict()) == "red"}
+    # P0 == exactly the 🔴 items (credible evidence); everything the strict gate blocks is at least P1
+    for rid in red_rules:
+        assert rid in p0_rules or (rid.startswith("SECRET-") and "SECRET-*" in p0_rules), rid
     for reason in r.gate["blocking"]:
         rid = [t for t in reason.split() if t.isupper() and "-" in t][0]
-        assert rid in p0_rules or (rid.startswith("SECRET-") and "SECRET-*" in p0_rules), rid
+        assert rid in top_rules or (rid.startswith("SECRET-") and "SECRET-*" in top_rules), rid
     secret_items = [i for i in p["items"] if i["rule_id"] == "SECRET-*"]
     assert len(secret_items) == 1 and len(secret_items[0]["locations"]) >= 3
     assert secret_items[0]["contain"] and not secret_items[0]["allow_accept"]

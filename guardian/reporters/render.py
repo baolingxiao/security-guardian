@@ -45,14 +45,18 @@ def to_markdown(r: ScanResult) -> str:
     stat = Counter(f["status"] for f in d["findings"])
     L = []
     L.append(f"# Security Guardian 安全审计报告 / Security Report\n")
+    if d.get("verdict"):
+        from ..verification.verdict import to_markdown as vmd
+        L.append(vmd(d["verdict"]))
+        L.append("<details><summary>详细扫描结果（原始结果，供追溯）</summary>\n")
     L.append(f"- **审计目标 Target:** {_md_code(d['target'])}")
     L.append(f"- **模式 Mode:** {d['mode']}  ·  **时间 Time:** {d['started']} → {d['finished']}")
     L.append(f"- **工具 Tool:** security-guardian {__version__}")
     eng = ", ".join(f"{k}: {v}" for k, v in d["engines"].items()) or "built-in rules only (no optional engines installed)"
     L.append(f"- **检测引擎 Engines:** {_md_text(eng)}\n")
     if g:
-        L.append("## 1. 管理摘要 / Executive summary\n")
-        L.append(f"**上线安全门禁 Release gate: {g['status']}** — {GATE_ZH.get(g['status'], '')}\n")
+        L.append("## 1. 原始门禁（严格规则）/ Strict gate\n")
+        L.append(f"**Strict gate: {g['status']}** — {GATE_ZH.get(g['status'], '')}\n")
         L.append(f"辅助评分 Advisory score: **{g['score']}/100** (公式见附录 / formula in appendix)\n")
     L.append("| 严重程度 Severity | 未关闭 Open |\n|---|---|")
     for s in SEVERITIES:
@@ -122,6 +126,8 @@ def to_markdown(r: ScanResult) -> str:
         L.append("## 附录 Appendix: 评分公式 Score formula\n")
         L.append(_md_text(g["score_formula"]) + "\n")
         L.append(f"_{_md_text(g['disclaimer'])}_\n")
+    if d.get("verdict"):
+        L.append("\n</details>\n")
     return "\n".join(L)
 
 

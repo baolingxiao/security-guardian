@@ -9,7 +9,7 @@
 [![CI](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/baolingxiao/security-guardian/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/runtime%20deps-0-brightgreen)
-![Tests](https://img.shields.io/badge/tests-68%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-76%20passed-brightgreen)
 ![License](https://img.shields.io/badge/license-Apache--2.0-blue)
 ![Model](https://img.shields.io/badge/model-agnostic-ff69b4)
 ![Agent Skills](https://img.shields.io/badge/Agent%20Skills-compatible-8A2BE2)
@@ -226,9 +226,10 @@ SG=~/.agents/skills/security-guardian/scripts/sg.py   # 换成你的安装路径
 | `--path DIR` | 追加授权扫描目录（可重复） |
 | `--suppressions FILE` | 标记误报（文件必须在项目**外部**，防止项目自己隐藏问题） |
 | `--update-baseline` | 接受当前 Skill 文件为新的完整性基线 |
+| `--strict` | 退出码按原有的严格门禁判定，而不是红黄绿结论（适合要求更严格的 CI） |
 | `--policy FILE` | 自定义策略（与默认合并，非法值直接拒绝） |
 
-退出码：`0` PASS / WARNING · `2` BLOCKED · `3` INCOMPLETE · `4` 参数 / 作用域 / 策略错误
+退出码跟随结论：`0` 🟢 通过 / 🟡 注意 · `2` 🔴 危险 · `3` ⚪ 检查未完成 · `4` 参数 / 作用域 / 策略错误。加 `--strict` 则按原有的严格门禁（BLOCKED=2、INCOMPLETE=3）
 
 </details>
 
@@ -308,6 +309,32 @@ python3 $SG scan-website https://staging.example.com --authorize staging.example
 ---
 
 ## 📊 读懂报告
+
+### 一眼看结论：网站能不能发布？Skill 能不能继续用？
+
+报告第一行就是结论，后面跟一句理由，再列出**最多 3 个**最重要的行动（同一根因已合并）。详细告警、严格门禁和完整修复方案都折叠在下面，原始扫描结果完整保留，方便追溯。
+
+| 结论 | 什么时候出现 | 你该做什么 |
+|---|---|---|
+| 🔴 **危险**｜暂停发布 / 停用 Skill | 有**可信证据**表明存在严重风险：例如私钥泄露、任何人都能读写用户数据、Skill 读取凭据并能外传 | 第一行写明暂停什么，接着给出证据、影响和立即处理办法 |
+| 🟡 **注意** | 有轻微的已确认风险，或有值得核实的严重线索 | 分开列出"已确认"（给最小修复）和"待核实"（给核实步骤） |
+| 🟢 **通过** | 必要检查已完成，本次范围内未发现需要处理的安全风险 | 无需操作；代码风格、可读性和已核实的误报不影响通过 |
+| ⚪ **检查未完成** | 必要检查没跑完（例如没装漏洞库） | 按"如何完成检查"补齐后重新扫描；**不会**显示绿灯 |
+
+> **判红很克制：** 只有"严重"级别、并且已经确认（例如真实的密钥值、`allow read, write: if true`），或者有高置信度的证据链（例如追踪到用户输入流进 SQL，或 Skill 同时读取凭据又能联网），才会判为 🔴。仅仅是关键词命中，最多判为 🟡 待核实。原来那套更严格的门禁（BLOCKED / INCOMPLETE 等）仍然保留在详细结果里；在 CI 中加 `--strict` 可以继续按它判定。
+
+<table>
+<tr><td width="50%"><img src="docs/images/verdict-red.png" alt="红色：暂停发布网站，私钥泄露和 Firebase 公开读写"></td>
+<td width="50%"><img src="docs/images/verdict-yellow.png" alt="黄色：发布前先核实一个严重线索，区分已确认和待核实"></td></tr>
+<tr><td><img src="docs/images/verdict-green.png" alt="绿色：通过，可以发布"></td>
+<td><img src="docs/images/verdict-incomplete.png" alt="检查未完成：暂不能下结论，并给出如何完成检查"></td></tr>
+</table>
+
+检查 Skill 时，会**逐个 Skill** 给出结论：停用 / 核实后再用 / 可以继续使用。
+
+<p align="center"><img src="docs/images/verdict-skills.png" alt="Skill 审计：停用 pdf-tools，setup-helper 核实后再用，其余可以继续使用" width="760"></p>
+
+### 详细报告
 
 默认会生成一份**彩色可视化报告** `security-report.html`，双击即可在浏览器里打开（无需联网，也不加载任何外部资源）：
 
@@ -502,7 +529,7 @@ security-guardian/
 │   └── verification/        # gate · verify · selfaudit
 ├── rules/                   # JSON 检测规则（可审查，线性正则）
 ├── config/policy.json
-├── tests/                   # 68 项测试，测试样本在运行时生成
+├── tests/                   # 76 项测试，测试样本在运行时生成
 └── examples/                # 真实生成的示例报告
 ```
 
@@ -566,7 +593,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
         with: { persist-credentials: false }
       - run: python3 tools/security-guardian/scripts/sg.py pre-release . --format md,sarif --out sg-report
-      # 退出码 2 (BLOCKED) / 3 (INCOMPLETE) 会让 job 失败
+      # 退出码 2（🔴 危险）/ 3（⚪ 检查未完成）会让 job 失败；加 --strict 则按严格门禁
 ```
 
 本地 Git hook：

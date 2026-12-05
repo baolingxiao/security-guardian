@@ -6,8 +6,8 @@
 
 ## 一、选择一个方案（或自己挑选编号）
 
-- **方案 A：最小可上线方案**（35 项：F1–F35）：只修必须修的 P0。修完后门禁不再是“阻止上线”（可能仍为警告或检查不完整），其余风险留待以后。
-- **方案 B：推荐方案（专业安全工程师的默认选择）**（47 项：F1–F47）：必须修 + 强烈建议修。覆盖登录、权限、支付等核心安全边界。
+- **方案 A：最小可上线方案**（12 项：F1–F12）：只处理 🔴 危险项（P0）。处理完后结论不再是“危险”，其余问题留待以后。
+- **方案 B：推荐方案（专业安全工程师的默认选择）**（45 项：F1–F45）：危险项 + 严重线索的核实与修复（P0 + P1）。覆盖登录、权限、支付等核心安全边界。
 - **方案 C：全面加固**（69 项：F1–F69）：全部处理，包括次要和可选项。
 
 告诉 AI 例如：`按方案 B 修` 或 `修 F1 F2 F5，F7 暂缓，F9 接受风险`。
@@ -21,9 +21,9 @@
 | 📝 接受风险 | 需写明理由和到期日（最长 90 天），到期自动失效。泄露的密钥不能接受风险，只能轮换 |
 | 🚫 误报 | 确认不是问题，需写明理由 |
 
-## P0 · 必须修（阻止上线）（Act）— 35 项
+## P0 · 必须修（🔴 危险项）（Act）— 12 项
 
-_已经可以被利用或已经泄露，不修就不该上线。 时间：上线前必须完成；涉及泄露的先在今天止损。_
+_有可信证据表明存在严重风险。 时间：立即处理；处理前暂停发布 / 停用相关 Skill。_
 
 ### F1 · 轮换所有已泄露的凭据（7 处：AWS Access Key ID, GitHub Token, OpenAI API Key, Stripe Secret / Restricted Key 等）  `[Critical/Confirmed]`
 - 类别：密钥 / 凭据泄露 · 谁来做：需要你本人在服务商后台操作 + AI 可改代码 · 预计工作量：S（15–30 分钟/个） · 编号键：`ce5756`
@@ -90,7 +90,86 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
 - **怎么确认修好了：** Use the Firebase emulator/rules playground unauthenticated: expect deny.
 - 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
 
-### F6 · Payment amount taken from client request  `[Critical/Suspected]`
+### F6 · RLS policy 'all' on notes allows everyone (true)  `[Critical/Confirmed]`
+- 类别：数据库权限（Supabase RLS / Firebase Rules） · 谁来做：AI 可改代码；需要在数据库执行迁移 · 预计工作量：M · 编号键：`60f044`
+- 位置：supabase/migrations/001_init.sql
+- 风险：Everyone (including anonymous users with the anon key) can modify every row.
+- **怎么修：**
+  1. 为每张表开启 Row Level Security，并用 auth.uid() = user_id 编写策略
+  2. Firebase 规则检查 request.auth.uid 与文档所有者一致
+  3. service_role 密钥只能在服务端使用
+  4. 具体到本项：Use auth.uid() = user_id (and a role check for admin access).
+- 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
+
+### F7 · Debug server exposed on all interfaces  `[Critical/Confirmed]`
+- 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`a60ab3`
+- 位置：server/app.py:51
+- 风险：Anyone on the network can execute code.
+- **怎么修：**
+  1. 生产环境关闭 Debug，错误信息不返回给客户端
+  2. CORS 只允许明确的来源
+  3. 补齐 CSP、HSTS、X-Content-Type-Options 等安全头；只允许 TLS 1.2+
+  4. 具体到本项：Bind 127.0.0.1 and disable debug.
+- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
+
+### F8 · pull_request_target checks out untrusted PR code  `[Critical/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`edd403`
+- 位置：.github/workflows/ci.yml
+- 风险：Full repository / secret compromise (the root cause of the 2026 Trivy breach).
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Use pull_request, or never checkout/execute PR code in pull_request_target.
+
+### F9 · Privileged container  `[Critical/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`48154c`
+- 位置：docker-compose.yml:9
+- 风险：Container escape = host root.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：Remove privileged; add only required cap_add.
+
+### F10 · Docker socket mounted into container  `[Critical/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`88099b`
+- 位置：docker-compose.yml:11
+- 风险：Any code in the container can take over the host.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：Remove the mount.
+
+### F11 · OS command injection (shell=True)  `[Critical/Suspected]`
+- 类别：注入漏洞（SQL / 命令 / 模板 / 代码执行） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`32e498`
+- 位置：server/app.py:19
+- 风险：Remote code execution.
+- **怎么修：**
+  1. 改用参数化查询 / 参数数组，绝不把用户输入拼接进 SQL、命令或模板
+  2. 对必须动态的部分使用白名单校验
+  3. 具体到本项：Use an argv list and shell=False.
+- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
+- 以后如何避免：为该接口补一条用恶意输入的测试用例
+
+### F12 · SQL injection: request data interpolated into query  `[Critical/Suspected]`
+- 类别：注入漏洞（SQL / 命令 / 模板 / 代码执行） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`2569b2`
+- 位置：server/app.py:9
+- 风险：Attackers can read, modify or delete database data and bypass authentication.
+- **怎么修：**
+  1. 改用参数化查询 / 参数数组，绝不把用户输入拼接进 SQL、命令或模板
+  2. 对必须动态的部分使用白名单校验
+  3. 具体到本项：Use parameters: cursor.execute('... WHERE id = %s', (value,)) / ORM filters.
+- **怎么确认修好了：** Send `' OR '1'='1` in a test environment; results must not change.
+- 以后如何避免：为该接口补一条用恶意输入的测试用例
+
+## P1 · 先核实或尽快修（严重线索）（Attend）— 33 项
+
+_严重或高危，但证据还需要核实；或已确认的高危问题。 时间：建议发布前完成，最迟 7 天内。_
+
+### F13 · Payment amount taken from client request  `[Critical/Suspected]`
 - 类别：支付逻辑 · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`37c385`
 - 位置：web/api.js:10
 - 风险：Users can pay $0.01 for anything.
@@ -102,7 +181,7 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
 - **怎么确认修好了：** In test mode, tamper the amount in the request: the charged amount must not change.
 - 以后如何避免：在支付沙箱里篡改金额、伪造 Webhook，确认都被拒绝
 
-### F7 · Payment webhook without signature verification  `[Critical/Suspected]`
+### F14 · Payment webhook without signature verification  `[Critical/Suspected]`
 - 类别：支付逻辑 · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`937e09`
 - 位置：web/api.js
 - 风险：Anyone can POST a fake 'payment succeeded' event and get goods/credits for free.
@@ -114,7 +193,7 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
 - **怎么确认修好了：** POST an unsigned fake event to the webhook in staging: expect 400.
 - 以后如何避免：在支付沙箱里篡改金额、伪造 Webhook，确认都被拒绝
 
-### F8 · Supabase/Postgres table 'profiles' created without Row Level Security  `[Critical/Suspected]`
+### F15 · Supabase/Postgres table 'profiles' created without Row Level Security  `[Critical/Suspected]`
 - 类别：数据库权限（Supabase RLS / Firebase Rules） · 谁来做：AI 可改代码；需要在数据库执行迁移 · 预计工作量：M · 编号键：`7c596b`
 - 位置：supabase/migrations/001_init.sql
 - 风险：Anyone can read/modify the whole table with the public anon key from your frontend.
@@ -126,18 +205,7 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
 - **怎么确认修好了：** With only the anon key: select * from the table must return 0 rows / permission denied.
 - 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
 
-### F9 · RLS policy 'all' on notes allows everyone (true)  `[Critical/Confirmed]`
-- 类别：数据库权限（Supabase RLS / Firebase Rules） · 谁来做：AI 可改代码；需要在数据库执行迁移 · 预计工作量：M · 编号键：`60f044`
-- 位置：supabase/migrations/001_init.sql
-- 风险：Everyone (including anonymous users with the anon key) can modify every row.
-- **怎么修：**
-  1. 为每张表开启 Row Level Security，并用 auth.uid() = user_id 编写策略
-  2. Firebase 规则检查 request.auth.uid 与文档所有者一致
-  3. service_role 密钥只能在服务端使用
-  4. 具体到本项：Use auth.uid() = user_id (and a role check for admin access).
-- 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
-
-### F10 · Supabase service_role used in client-side code  `[Critical/Suspected]`
+### F16 · Supabase service_role used in client-side code  `[Critical/Suspected]`
 - 类别：数据库权限（Supabase RLS / Firebase Rules） · 谁来做：AI 可改代码；需要在数据库执行迁移 · 预计工作量：M · 编号键：`d33e16`
 - 位置：web/supabase.ts
 - 风险：Full database access for every visitor.
@@ -148,60 +216,7 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
   4. 具体到本项：Use the anon key in the browser; keep service_role on the server only; rotate the key.
 - 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
 
-### F11 · Debug server exposed on all interfaces  `[Critical/Confirmed]`
-- 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`a60ab3`
-- 位置：server/app.py:51
-- 风险：Anyone on the network can execute code.
-- **怎么修：**
-  1. 生产环境关闭 Debug，错误信息不返回给客户端
-  2. CORS 只允许明确的来源
-  3. 补齐 CSP、HSTS、X-Content-Type-Options 等安全头；只允许 TLS 1.2+
-  4. 具体到本项：Bind 127.0.0.1 and disable debug.
-- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
-
-### F12 · pull_request_target checks out untrusted PR code  `[Critical/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`edd403`
-- 位置：.github/workflows/ci.yml
-- 风险：Full repository / secret compromise (the root cause of the 2026 Trivy breach).
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Use pull_request, or never checkout/execute PR code in pull_request_target.
-
-### F13 · Privileged container  `[Critical/Confirmed]`
-- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`48154c`
-- 位置：docker-compose.yml:9
-- 风险：Container escape = host root.
-- **怎么修：**
-  1. 去掉 privileged 和 Docker socket 挂载
-  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
-  3. 容器使用非 root 用户；镜像固定版本
-  4. 具体到本项：Remove privileged; add only required cap_add.
-
-### F14 · Docker socket mounted into container  `[Critical/Confirmed]`
-- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`88099b`
-- 位置：docker-compose.yml:11
-- 风险：Any code in the container can take over the host.
-- **怎么修：**
-  1. 去掉 privileged 和 Docker socket 挂载
-  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
-  3. 容器使用非 root 用户；镜像固定版本
-  4. 具体到本项：Remove the mount.
-
-### F15 · OS command injection (shell=True)  `[Critical/Suspected]`
-- 类别：注入漏洞（SQL / 命令 / 模板 / 代码执行） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`32e498`
-- 位置：server/app.py:19
-- 风险：Remote code execution.
-- **怎么修：**
-  1. 改用参数化查询 / 参数数组，绝不把用户输入拼接进 SQL、命令或模板
-  2. 对必须动态的部分使用白名单校验
-  3. 具体到本项：Use an argv list and shell=False.
-- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
-- 以后如何避免：为该接口补一条用恶意输入的测试用例
-
-### F16 · Unsafe deserialization (pickle.loads)  `[Critical/Suspected]`
+### F17 · Unsafe deserialization (pickle.loads)  `[Critical/Suspected]`
 - 类别：不安全反序列化 · 谁来做：AI 可改代码 · 预计工作量：S · 编号键：`ed9f7c`
 - 位置：server/app.py:39
 - 风险：Remote code execution with untrusted data.
@@ -209,17 +224,6 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
   1. 改用 JSON 或 yaml.safe_load 等安全格式，绝不反序列化不可信数据
   2. 具体到本项：Use JSON or a schema-validated format.
 - **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
-
-### F17 · SQL injection: request data interpolated into query  `[Critical/Suspected]`
-- 类别：注入漏洞（SQL / 命令 / 模板 / 代码执行） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`2569b2`
-- 位置：server/app.py:9
-- 风险：Attackers can read, modify or delete database data and bypass authentication.
-- **怎么修：**
-  1. 改用参数化查询 / 参数数组，绝不把用户输入拼接进 SQL、命令或模板
-  2. 对必须动态的部分使用白名单校验
-  3. 具体到本项：Use parameters: cursor.execute('... WHERE id = %s', (value,)) / ORM filters.
-- **怎么确认修好了：** Send `' OR '1'='1` in a test environment; results must not change.
-- 以后如何避免：为该接口补一条用恶意输入的测试用例
 
 ### F18 · Server-side template injection  `[Critical/Suspected]`
 - 类别：注入漏洞（SQL / 命令 / 模板 / 代码执行） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`41ae5e`
@@ -244,7 +248,6 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
   2. 从代码中删除旧密钥；如果曾提交到 Git，用 git filter-repo 清理历史并强制推送，通知协作者重新克隆
   3. 具体到本项：Use build secrets (--mount=type=secret) or runtime env.
 - 以后如何避免：在提交前加入密钥扫描（pre-commit / CI 运行 scan-secrets）；.env 加入 .gitignore
-- ⚠️ 此项不能接受风险，只能修复。
 
 ### F20 · All project MCP servers auto-enabled  `[High/Confirmed]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`d507c2`
@@ -281,154 +284,7 @@ _已经可以被利用或已经泄露，不修就不该上线。 时间：上线
   4. 登录、注册、验证码接口加限流
   5. 具体到本项：secrets.token_urlsafe(32) / crypto.randomBytes(32); store hashed; expire in <=1h; single use.
 
-### F23 · Firebase rule only checks login, not ownership  `[High/Suspected]`
-- 类别：数据库权限（Supabase RLS / Firebase Rules） · 谁来做：AI 可改代码；需要在数据库执行迁移 · 预计工作量：M · 编号键：`d13a68`
-- 位置：firestore.rules:5
-- 风险：Every user can read/modify every other user's documents.
-- **怎么修：**
-  1. 为每张表开启 Row Level Security，并用 auth.uid() = user_id 编写策略
-  2. Firebase 规则检查 request.auth.uid 与文档所有者一致
-  3. service_role 密钥只能在服务端使用
-  4. 具体到本项：Compare request.auth.uid with the document owner field.
-- 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
-
-### F24 · Possible IDOR: GET /api/orders/:id has no ownership check  `[High/Suspected]`
-- 类别：越权访问 / IDOR / 管理员接口 · 谁来做：AI 可改代码，需要你确认业务规则 · 预计工作量：M · 编号键：`3ce95a`
-- 位置：web/api.js:2
-- 风险：Users can read or change other users' data by changing the ID (the #1 vibe-coding flaw).
-- **怎么修：**
-  1. 在服务端每个接口里校验：当前用户是否拥有该资源（查询条件加上 owner_id = 当前用户）
-  2. 管理员接口在后端校验角色，不能只在前端隐藏按钮
-  3. 只接收允许修改的字段（白名单），防止用户改 role、balance 等字段
-  4. 具体到本项：Query with both conditions: WHERE id = :id AND owner_id = :current_user (or rely on enforced RLS).
-- **怎么确认修好了：** Log in as user A, request user B's resource ID: expect 403/404.
-- 以后如何避免：用两个测试账号互相访问对方资源，确认返回 403/404
-
-### F25 · app.run(debug=True)  `[High/Confirmed]`
-- 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`eb378f`
-- 位置：server/app.py:51
-- 风险：Remote code execution if reachable.
-- **怎么修：**
-  1. 生产环境关闭 Debug，错误信息不返回给客户端
-  2. CORS 只允许明确的来源
-  3. 补齐 CSP、HSTS、X-Content-Type-Options 等安全头；只允许 TLS 1.2+
-  4. 具体到本项：Never enable debug outside local development; use an env flag.
-- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
-
-### F26 · Untrusted event data interpolated into a run step  `[High/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`4aa125`
-- 位置：.github/workflows/ci.yml:11
-- 风险：Anyone opening an issue/PR can execute code in CI.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Pass via env: (e.g. env: TITLE: ${{ github.event.issue.title }}) and use "$TITLE".
-
-### F27 · Action aquasecurity/trivy-action pinned to mutable ref 'master'  `[High/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`70c19c`
-- 位置：.github/workflows/ci.yml:10, .github/workflows/ci.yml:7
-- 风险：Attacker-controlled code runs in CI with your secrets.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Pin to a full 40-char commit SHA (with a version comment).
-
-### F28 · Dockerfile pipes remote script to shell  `[High/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`69c8b1`
-- 位置：Dockerfile:2
-- 风险：Compromised build images.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Download, verify checksum, then run.
-
-### F29 · PostgreSQL port published on all interfaces  `[High/Confirmed]`
-- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`24c034`
-- 位置：docker-compose.yml:5
-- 风险：Database reachable from the internet (Docker bypasses ufw).
-- **怎么修：**
-  1. 去掉 privileged 和 Docker socket 挂载
-  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
-  3. 容器使用非 root 用户；镜像固定版本
-  4. 具体到本项：Remove the port mapping or use 127.0.0.1:5432:5432.
-
-### F30 · Legacy TLS/SSL protocols enabled  `[High/Confirmed]`
-- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`d85745`
-- 位置：nginx.conf
-- 风险：Downgrade attacks.
-- **怎么修：**
-  1. 去掉 privileged 和 Docker socket 挂载
-  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
-  3. 容器使用非 root 用户；镜像固定版本
-  4. 具体到本项：ssl_protocols TLSv1.2 TLSv1.3;
-
-### F31 · Filesystem MCP server can access root or entire home  `[High/Confirmed]`
-- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`50142e`
-- 位置：.mcp.json
-- 风险：Agent (or an injected prompt) can read SSH keys, browser data, and every project.
-- **先止损：**
-  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
-- **怎么修：**
-  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
-  2. 文件系统类 MCP 只授权项目目录
-  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
-  4. 具体到本项：Restrict to specific project directories.
-
-### F32 · Remote MCP server over plain HTTP  `[High/Confirmed]`
-- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`53c79a`
-- 位置：.mcp.json
-- 风险：Interception / tampering.
-- **先止损：**
-  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
-- **怎么修：**
-  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
-  2. 文件系统类 MCP 只授权项目目录
-  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
-  4. 具体到本项：Use https.
-
-### F33 · MCP tools auto-approved (autoApprove)  `[High/Confirmed]`
-- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`0ff3fa`
-- 位置：.mcp.json
-- 风险：Injected instructions can trigger these tools silently.
-- **先止损：**
-  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
-- **怎么修：**
-  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
-  2. 文件系统类 MCP 只授权项目目录
-  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
-  4. 具体到本项：Remove auto-approval for write/exec/network tools.
-
-### F34 · yaml.load without SafeLoader  `[High/Confirmed]`
-- 类别：不安全反序列化 · 谁来做：AI 可改代码 · 预计工作量：S · 编号键：`e5d2e6`
-- 位置：server/app.py:42
-- 风险：Code execution from YAML input.
-- **怎么修：**
-  1. 改用 JSON 或 yaml.safe_load 等安全格式，绝不反序列化不可信数据
-  2. 具体到本项：Use yaml.safe_load().
-- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
-
-### F35 · TLS verification disabled (verify=False)  `[High/Confirmed]`
-- 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`1953ce`
-- 位置：server/app.py:27
-- 风险：Man-in-the-middle.
-- **怎么修：**
-  1. 生产环境关闭 Debug，错误信息不返回给客户端
-  2. CORS 只允许明确的来源
-  3. 补齐 CSP、HSTS、X-Content-Type-Options 等安全头；只允许 TLS 1.2+
-  4. 具体到本项：Remove verify=False.
-- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
-
-## P1 · 强烈建议上线前修（Attend）— 12 项
-
-_高风险或涉及登录、权限、支付等核心安全边界。 时间：建议上线前完成，最迟 7 天内。_
-
-### F36 · Admin route without server-side role check: /api/admin/delete-user  `[High/Suspected]`
+### F23 · Admin route without server-side role check: /api/admin/delete-user  `[High/Suspected]`
 - 类别：越权访问 / IDOR / 管理员接口 · 谁来做：AI 可改代码，需要你确认业务规则 · 预计工作量：M · 编号键：`91e7fc`
 - 位置：web/api.js:6
 - 风险：Any logged-in (or anonymous) user may call admin functions directly, even if the UI hides the button.
@@ -440,7 +296,30 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
 - **怎么确认修好了：** Call the endpoint with a normal user's session in a test environment: expect 403.
 - 以后如何避免：用两个测试账号互相访问对方资源，确认返回 403/404
 
-### F37 · Mass assignment from request body  `[High/Suspected]`
+### F24 · Firebase rule only checks login, not ownership  `[High/Suspected]`
+- 类别：数据库权限（Supabase RLS / Firebase Rules） · 谁来做：AI 可改代码；需要在数据库执行迁移 · 预计工作量：M · 编号键：`d13a68`
+- 位置：firestore.rules:5
+- 风险：Every user can read/modify every other user's documents.
+- **怎么修：**
+  1. 为每张表开启 Row Level Security，并用 auth.uid() = user_id 编写策略
+  2. Firebase 规则检查 request.auth.uid 与文档所有者一致
+  3. service_role 密钥只能在服务端使用
+  4. 具体到本项：Compare request.auth.uid with the document owner field.
+- 以后如何避免：只用匿名 key 测试：除公开数据外应读不到任何行
+
+### F25 · Possible IDOR: GET /api/orders/:id has no ownership check  `[High/Suspected]`
+- 类别：越权访问 / IDOR / 管理员接口 · 谁来做：AI 可改代码，需要你确认业务规则 · 预计工作量：M · 编号键：`3ce95a`
+- 位置：web/api.js:2
+- 风险：Users can read or change other users' data by changing the ID (the #1 vibe-coding flaw).
+- **怎么修：**
+  1. 在服务端每个接口里校验：当前用户是否拥有该资源（查询条件加上 owner_id = 当前用户）
+  2. 管理员接口在后端校验角色，不能只在前端隐藏按钮
+  3. 只接收允许修改的字段（白名单），防止用户改 role、balance 等字段
+  4. 具体到本项：Query with both conditions: WHERE id = :id AND owner_id = :current_user (or rely on enforced RLS).
+- **怎么确认修好了：** Log in as user A, request user B's resource ID: expect 403/404.
+- 以后如何避免：用两个测试账号互相访问对方资源，确认返回 403/404
+
+### F26 · Mass assignment from request body  `[High/Suspected]`
 - 类别：越权访问 / IDOR / 管理员接口 · 谁来做：AI 可改代码，需要你确认业务规则 · 预计工作量：M · 编号键：`03ea67`
 - 位置：web/api.js:7
 - 风险：Users can set fields like role, isAdmin, balance, ownerId.
@@ -452,7 +331,50 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
 - **怎么确认修好了：** Re-run the scan; the line should no longer match.
 - 以后如何避免：用两个测试账号互相访问对方资源，确认返回 403/404
 
-### F38 · 'expresss' looks like a typo of popular package 'express'  `[High/Suspected]`
+### F27 · app.run(debug=True)  `[High/Confirmed]`
+- 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`eb378f`
+- 位置：server/app.py:51
+- 风险：Remote code execution if reachable.
+- **怎么修：**
+  1. 生产环境关闭 Debug，错误信息不返回给客户端
+  2. CORS 只允许明确的来源
+  3. 补齐 CSP、HSTS、X-Content-Type-Options 等安全头；只允许 TLS 1.2+
+  4. 具体到本项：Never enable debug outside local development; use an env flag.
+- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
+
+### F28 · Untrusted event data interpolated into a run step  `[High/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`4aa125`
+- 位置：.github/workflows/ci.yml:11
+- 风险：Anyone opening an issue/PR can execute code in CI.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Pass via env: (e.g. env: TITLE: ${{ github.event.issue.title }}) and use "$TITLE".
+
+### F29 · Action aquasecurity/trivy-action pinned to mutable ref 'master'  `[High/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`70c19c`
+- 位置：.github/workflows/ci.yml:10, .github/workflows/ci.yml:7
+- 风险：Attacker-controlled code runs in CI with your secrets.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Pin to a full 40-char commit SHA (with a version comment).
+
+### F30 · Dockerfile pipes remote script to shell  `[High/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`69c8b1`
+- 位置：Dockerfile:2
+- 风险：Compromised build images.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：Download, verify checksum, then run.
+
+### F31 · 'expresss' looks like a typo of popular package 'express'  `[High/Suspected]`
 - 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`82661b`
 - 位置：package.json
 - 风险：Typosquatting packages often steal credentials at install.
@@ -463,7 +385,27 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
   5. 具体到本项：Verify you meant 'express'.
 
-### F39 · CORS allows any origin with credentials / reflects origin  `[High/Suspected]`
+### F32 · PostgreSQL port published on all interfaces  `[High/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`24c034`
+- 位置：docker-compose.yml:5
+- 风险：Database reachable from the internet (Docker bypasses ufw).
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：Remove the port mapping or use 127.0.0.1:5432:5432.
+
+### F33 · Legacy TLS/SSL protocols enabled  `[High/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`d85745`
+- 位置：nginx.conf
+- 风险：Downgrade attacks.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：ssl_protocols TLSv1.2 TLSv1.3;
+
+### F34 · CORS allows any origin with credentials / reflects origin  `[High/Suspected]`
 - 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`433d4a`
 - 位置：web/api.js:19
 - 风险：Cross-site data theft from logged-in users.
@@ -474,7 +416,7 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   4. 具体到本项：Allowlist exact origins.
 - **怎么确认修好了：** Re-run the scan; the line should no longer match.
 
-### F40 · Math.random() used for security token  `[High/Suspected]`
+### F35 · Math.random() used for security token  `[High/Suspected]`
 - 类别：登录与会话（JWT / Cookie / 重置密码 / 限流） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`a1f0dd`
 - 位置：web/api.js:18
 - 风险：Guessable reset links / tokens.
@@ -486,7 +428,7 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   5. 具体到本项：Use crypto.randomBytes / crypto.getRandomValues / randomUUID.
 - **怎么确认修好了：** Re-run the scan; the line should no longer match.
 
-### F41 · SQL built with template literal / concatenation  `[High/Suspected]`
+### F36 · SQL built with template literal / concatenation  `[High/Suspected]`
 - 类别：注入漏洞（SQL / 命令 / 模板 / 代码执行） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`5327c9`
 - 位置：web/api.js:3
 - 风险：SQL injection: read/modify/delete any data.
@@ -497,7 +439,7 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
 - **怎么确认修好了：** Send a payload like ' OR '1'='1 to the endpoint in a test environment; it must not change results.
 - 以后如何避免：为该接口补一条用恶意输入的测试用例
 
-### F42 · dangerouslySetInnerHTML without sanitizer  `[High/Suspected]`
+### F37 · dangerouslySetInnerHTML without sanitizer  `[High/Suspected]`
 - 类别：跨站脚本 XSS · 谁来做：AI 可改代码 · 预计工作量：S · 编号键：`e92737`
 - 位置：web/Comment.jsx:3
 - 风险：Stored/reflected XSS: session theft, actions as the victim.
@@ -508,7 +450,43 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
 - **怎么确认修好了：** Re-run the scan; the line should no longer match.
 - 以后如何避免：代码评审时禁止新增 dangerouslySetInnerHTML / innerHTML 而不净化
 
-### F43 · Non-cryptographic random for security value  `[High/Suspected]`
+### F38 · Filesystem MCP server can access root or entire home  `[High/Confirmed]`
+- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`50142e`
+- 位置：.mcp.json
+- 风险：Agent (or an injected prompt) can read SSH keys, browser data, and every project.
+- **先止损：**
+  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
+- **怎么修：**
+  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
+  2. 文件系统类 MCP 只授权项目目录
+  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
+  4. 具体到本项：Restrict to specific project directories.
+
+### F39 · Remote MCP server over plain HTTP  `[High/Confirmed]`
+- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`53c79a`
+- 位置：.mcp.json
+- 风险：Interception / tampering.
+- **先止损：**
+  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
+- **怎么修：**
+  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
+  2. 文件系统类 MCP 只授权项目目录
+  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
+  4. 具体到本项：Use https.
+
+### F40 · MCP tools auto-approved (autoApprove)  `[High/Confirmed]`
+- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`0ff3fa`
+- 位置：.mcp.json
+- 风险：Injected instructions can trigger these tools silently.
+- **先止损：**
+  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
+- **怎么修：**
+  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
+  2. 文件系统类 MCP 只授权项目目录
+  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
+  4. 具体到本项：Remove auto-approval for write/exec/network tools.
+
+### F41 · Non-cryptographic random for security value  `[High/Suspected]`
 - 类别：登录与会话（JWT / Cookie / 重置密码 / 限流） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`b014b9`
 - 位置：server/app.py:45
 - 风险：Guessable tokens / OTPs.
@@ -520,7 +498,16 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   5. 具体到本项：Use the secrets module.
 - **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
 
-### F44 · Path traversal: file path from request  `[High/Suspected]`
+### F42 · yaml.load without SafeLoader  `[High/Confirmed]`
+- 类别：不安全反序列化 · 谁来做：AI 可改代码 · 预计工作量：S · 编号键：`e5d2e6`
+- 位置：server/app.py:42
+- 风险：Code execution from YAML input.
+- **怎么修：**
+  1. 改用 JSON 或 yaml.safe_load 等安全格式，绝不反序列化不可信数据
+  2. 具体到本项：Use yaml.safe_load().
+- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
+
+### F43 · Path traversal: file path from request  `[High/Suspected]`
 - 类别：路径穿越 / 文件上传 · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`8ea582`
 - 位置：server/app.py:31
 - 风险：Read/overwrite arbitrary files.
@@ -530,7 +517,7 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   3. 具体到本项：Use werkzeug.utils.safe_join / resolve() and verify the result stays inside the base dir.
 - **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
 
-### F45 · Server-side request forgery  `[High/Suspected]`
+### F44 · Server-side request forgery  `[High/Suspected]`
 - 类别：服务端请求伪造 SSRF · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`3a6685`
 - 位置：server/app.py:27
 - 风险：Access to internal services and cloud metadata credentials.
@@ -541,7 +528,151 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
 - **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
 - 以后如何避免：把出站请求集中到一个经过校验的工具函数
 
-### F46 · MCP server runs an unpinned npm package  `[Medium/Confirmed]`
+### F45 · TLS verification disabled (verify=False)  `[High/Confirmed]`
+- 类别：安全配置（Debug / CORS / 安全头 / TLS） · 谁来做：AI 可改配置 · 预计工作量：S · 编号键：`1953ce`
+- 位置：server/app.py:27
+- 风险：Man-in-the-middle.
+- **怎么修：**
+  1. 生产环境关闭 Debug，错误信息不返回给客户端
+  2. CORS 只允许明确的来源
+  3. 补齐 CSP、HSTS、X-Content-Type-Options 等安全头；只允许 TLS 1.2+
+  4. 具体到本项：Remove verify=False.
+- **怎么确认修好了：** Re-run scan-code; then exercise the endpoint with a malicious payload in a test environment.
+
+## P2 · 计划修复（次要）（Track*）— 15 项
+
+_有前提条件或影响有限，但会积累成风险。 时间：纳入正常迭代，建议 30 天内。_
+
+### F46 · Webhook lacks idempotency (duplicate fulfilment)  `[Medium/Suspected]`
+- 类别：支付逻辑 · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`d2b1d7`
+- 位置：web/api.js
+- 风险：Double shipping / double credits.
+- **怎么修：**
+  1. 金额只能由服务端根据商品/价格 ID 计算
+  2. Webhook 用 stripe.webhooks.constructEvent 等方式验签（使用原始请求体）
+  3. 按 event.id 去重，防止重复发货
+  4. 具体到本项：Store processed event IDs with a unique constraint and skip duplicates.
+- 以后如何避免：在支付沙箱里篡改金额、伪造 Webhook，确认都被拒绝
+
+### F47 · No rate limiting found for /api/login  `[Medium/Suspected]`
+- 类别：登录与会话（JWT / Cookie / 重置密码 / 限流） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`aace86`
+- 位置：web/api.js:8
+- 风险：Credential stuffing, OTP brute force, email bombing.
+- **怎么修：**
+  1. JWT 必须验签并固定算法，禁止 none
+  2. Cookie 设置 HttpOnly、Secure、SameSite
+  3. 重置令牌用安全随机数、设置过期并一次性使用
+  4. 登录、注册、验证码接口加限流
+  5. 具体到本项：Add per-IP and per-account rate limits (e.g. express-rate-limit, slowapi, Upstash Ratelimit).
+
+### F48 · Workflow token has write-all permissions  `[Medium/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`744e4f`
+- 位置：.github/workflows/ci.yml
+- 风险：A compromised step can push code/releases.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Set minimal per-job permissions (contents: read).
+
+### F49 · Custom/extra package index  `[Medium/Needs Review]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`2feecf`
+- 位置：requirements.txt:3
+- 风险：Dependency confusion.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Use a single index (--index-url) or a proxy with namespace rules.
+
+### F50 · Base image not pinned: node:latest  `[Medium/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`56cfaf`
+- 位置：Dockerfile:1
+- 风险：Builds silently change; compromised tags propagate.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：Pin a version tag and digest (image:1.2.3@sha256:...).
+
+### F51 · No lockfile for package.json  `[Medium/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`f097d5`
+- 位置：package.json
+- 风险：Different (possibly malicious) versions in CI/prod.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Commit a lockfile; use `npm ci`.
+
+### F52 · lodash has an unbounded version range  `[Medium/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`7c8dc7`
+- 位置：package.json
+- 风险：Malicious/breaking releases pulled automatically.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Use an exact or caret range plus a lockfile.
+
+### F53 · Container runs as root (no USER)  `[Medium/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`169a1f`
+- 位置：Dockerfile
+- 风险：Container escape impact is maximised.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：Add `USER 10001` (non-root) after installing packages.
+
+### F54 · left-pad installed from non-registry source  `[Medium/Confirmed]`
+- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`f58e67`
+- 位置：package.json
+- 风险：Mutable code, bypasses registry security.
+- **怎么修：**
+  1. 确认可疑包名是否拼写错误，替换为正确的包
+  2. 锁定依赖版本并提交锁文件
+  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
+  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
+  5. 具体到本项：Publish/consume a registry version or pin to a commit SHA.
+
+### F55 · Directory listing enabled (autoindex on)  `[Medium/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`716d47`
+- 位置：nginx.conf
+- 风险：Exposes backups, .env, source.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：autoindex off.
+
+### F56 · Sensitive file readable by group/others  `[Medium/Confirmed]`
+- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`13f232`
+- 位置：.env
+- 风险：Other local users/processes can read secrets.
+- **怎么修：**
+  1. 去掉 privileged 和 Docker socket 挂载
+  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
+  3. 容器使用非 root 用户；镜像固定版本
+  4. 具体到本项：chmod 600
+
+### F57 · MCP server exposes command execution  `[Medium/Needs Review]`
+- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`853648`
+- 位置：.mcp.json
+- 风险：Prompt injection from any content the agent reads can become shell commands.
+- **先止损：**
+  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
+- **怎么修：**
+  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
+  2. 文件系统类 MCP 只授权项目目录
+  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
+  4. 具体到本项：Keep only if needed; never combine with auto-approval.
+
+### F58 · MCP server runs an unpinned npm package  `[Medium/Confirmed]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`81831f`
 - 位置：.mcp.json
 - 风险：A compromised or typosquatted release runs automatically with your agent's privileges (rug-pull risk).
@@ -553,7 +684,7 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
   4. 具体到本项：Pin an exact version (e.g. @modelcontextprotocol/server-filesystem@x.y.z) and review it.
 
-### F47 · MCP server runs an unpinned Python package  `[Medium/Confirmed]`
+### F59 · MCP server runs an unpinned Python package  `[Medium/Confirmed]`
 - 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`003d5b`
 - 位置：.mcp.json
 - 风险：Supply-chain / rug-pull risk.
@@ -564,141 +695,6 @@ _高风险或涉及登录、权限、支付等核心安全边界。 时间：建
   2. 文件系统类 MCP 只授权项目目录
   3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
   4. 具体到本项：Pin with pkg==x.y.z.
-
-## P2 · 计划修复（次要）（Track*）— 13 项
-
-_有前提条件或影响有限，但会积累成风险。 时间：纳入正常迭代，建议 30 天内。_
-
-### F48 · Webhook lacks idempotency (duplicate fulfilment)  `[Medium/Suspected]`
-- 类别：支付逻辑 · 谁来做：AI 可改代码 · 预计工作量：M · 编号键：`d2b1d7`
-- 位置：web/api.js
-- 风险：Double shipping / double credits.
-- **怎么修：**
-  1. 金额只能由服务端根据商品/价格 ID 计算
-  2. Webhook 用 stripe.webhooks.constructEvent 等方式验签（使用原始请求体）
-  3. 按 event.id 去重，防止重复发货
-  4. 具体到本项：Store processed event IDs with a unique constraint and skip duplicates.
-- 以后如何避免：在支付沙箱里篡改金额、伪造 Webhook，确认都被拒绝
-
-### F49 · No rate limiting found for /api/login  `[Medium/Suspected]`
-- 类别：登录与会话（JWT / Cookie / 重置密码 / 限流） · 谁来做：AI 可改代码 · 预计工作量：S–M · 编号键：`aace86`
-- 位置：web/api.js:8
-- 风险：Credential stuffing, OTP brute force, email bombing.
-- **怎么修：**
-  1. JWT 必须验签并固定算法，禁止 none
-  2. Cookie 设置 HttpOnly、Secure、SameSite
-  3. 重置令牌用安全随机数、设置过期并一次性使用
-  4. 登录、注册、验证码接口加限流
-  5. 具体到本项：Add per-IP and per-account rate limits (e.g. express-rate-limit, slowapi, Upstash Ratelimit).
-
-### F50 · Workflow token has write-all permissions  `[Medium/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`744e4f`
-- 位置：.github/workflows/ci.yml
-- 风险：A compromised step can push code/releases.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Set minimal per-job permissions (contents: read).
-
-### F51 · Custom/extra package index  `[Medium/Needs Review]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`2feecf`
-- 位置：requirements.txt:3
-- 风险：Dependency confusion.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Use a single index (--index-url) or a proxy with namespace rules.
-
-### F52 · Base image not pinned: node:latest  `[Medium/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`56cfaf`
-- 位置：Dockerfile:1
-- 风险：Builds silently change; compromised tags propagate.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Pin a version tag and digest (image:1.2.3@sha256:...).
-
-### F53 · No lockfile for package.json  `[Medium/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`f097d5`
-- 位置：package.json
-- 风险：Different (possibly malicious) versions in CI/prod.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Commit a lockfile; use `npm ci`.
-
-### F54 · lodash has an unbounded version range  `[Medium/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`7c8dc7`
-- 位置：package.json
-- 风险：Malicious/breaking releases pulled automatically.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Use an exact or caret range plus a lockfile.
-
-### F55 · Container runs as root (no USER)  `[Medium/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`169a1f`
-- 位置：Dockerfile
-- 风险：Container escape impact is maximised.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Add `USER 10001` (non-root) after installing packages.
-
-### F56 · left-pad installed from non-registry source  `[Medium/Confirmed]`
-- 类别：依赖与供应链 / CI · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`f58e67`
-- 位置：package.json
-- 风险：Mutable code, bypasses registry security.
-- **怎么修：**
-  1. 确认可疑包名是否拼写错误，替换为正确的包
-  2. 锁定依赖版本并提交锁文件
-  3. GitHub Actions 固定到完整 commit SHA；不要在 pull_request_target 中检出 PR 代码
-  4. 安装 osv-scanner 并下载离线库，补做已知漏洞检查
-  5. 具体到本项：Publish/consume a registry version or pin to a commit SHA.
-
-### F57 · Directory listing enabled (autoindex on)  `[Medium/Confirmed]`
-- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`716d47`
-- 位置：nginx.conf
-- 风险：Exposes backups, .env, source.
-- **怎么修：**
-  1. 去掉 privileged 和 Docker socket 挂载
-  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
-  3. 容器使用非 root 用户；镜像固定版本
-  4. 具体到本项：autoindex off.
-
-### F58 · Sensitive file readable by group/others  `[Medium/Confirmed]`
-- 类别：部署与容器 · 谁来做：AI 可改配置 · 预计工作量：S–M · 编号键：`13f232`
-- 位置：.env
-- 风险：Other local users/processes can read secrets.
-- **怎么修：**
-  1. 去掉 privileged 和 Docker socket 挂载
-  2. 数据库端口不对公网暴露（绑定 127.0.0.1 或内网）
-  3. 容器使用非 root 用户；镜像固定版本
-  4. 具体到本项：chmod 600
-
-### F59 · MCP server exposes command execution  `[Medium/Needs Review]`
-- 类别：AI Agent / MCP 权限 · 谁来做：AI 可改配置，需要你确认 · 预计工作量：S · 编号键：`853648`
-- 位置：.mcp.json
-- 风险：Prompt injection from any content the agent reads can become shell commands.
-- **先止损：**
-  1. 如果怀疑已被利用：先停用相关 MCP 服务器或 Skill
-- **怎么修：**
-  1. 关闭 bypassPermissions / 自动批准，恢复逐项确认
-  2. 文件系统类 MCP 只授权项目目录
-  3. 固定 npx/uvx 包的版本；移除明文密钥并轮换
-  4. 具体到本项：Keep only if needed; never combine with auto-approval.
 
 ### F60 · Open redirect  `[Medium/Suspected]`
 - 类别：开放重定向 · 谁来做：AI 可改代码 · 预计工作量：S · 编号键：`e41fd4`

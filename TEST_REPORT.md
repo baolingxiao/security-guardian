@@ -76,6 +76,18 @@ Command: `SECURITY_GUARDIAN_STATE=/tmp/x python3 -B -m pytest -v -p no:cacheprov
 
 Coverage by category: unit (redaction, policy, gate, scope reader), integration (CLI end-to-end, all report formats, verify), security / sandbox / permission-boundary (scope escape, symlinks, credential dirs, network blocking, env isolation, shell injection, timeout, network namespace, fail-closed isolation, git filter / gpg.program / planted-binary code execution, planted Python modules, suppression tampering, report injection, quote breakout), false-positive (benign skill, clean app), regression (every independent-review finding has a test in `tests/test_review_regressions.py` or the boundary tests).
 
+## 1b. Plain-language verdict: four sample cases (actual runs)
+
+| Sample | Mode | Verdict | Exit |
+|---|---|---|---|
+| Website with a committed private key + public-write Firebase rules | `pre-release` | 🔴 危险｜暂停发布网站 (+ separate ⚪ 检查未完成 note: no CVE DB) | 2 |
+| Website with an unverified payment-amount lead (Critical keyword hit) + container running as root | `pre-release` | 🟡 注意｜发布前先核实 1 个严重线索 (strict raw gate: BLOCKED) | 3 (CVE DB missing) / 0 with `scan-code` |
+| Clean Flask app | `scan-code` | 🟢 通过｜可以发布 | 0 |
+| Same clean app, but the CVE check cannot run | `pre-release` | ⚪ 检查未完成｜暂不能下结论 (+ how to complete) | 3 |
+| Three Skills: one exfiltrates SSH key, one has `curl … | bash` in docs, one benign | `scan-skills` | 🔴 停用 Skill：pdf-tools; setup-helper: 核实后再用; 1 可以继续使用 | 2 |
+
+All cases are covered by `tests/test_verdict.py`. The self-audit also surfaced a real false positive during this work (Chinese text treated as a hard-coded secret value); fixed with a regression test.
+
 ## 2. Real-world false-positive measurements
 
 | Target | Before tuning | After tuning |
